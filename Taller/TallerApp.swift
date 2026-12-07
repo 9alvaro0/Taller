@@ -19,11 +19,7 @@ struct TallerApp: App {
         }
 
         Settings {
-            // La pantalla de ajustes llega con la Tarea 10.
-            Text("Sin ajustes todavía.")
-                .font(Theme.chrome(13))
-                .foregroundStyle(.secondary)
-                .padding(40)
+            SettingsView()
         }
     }
 }

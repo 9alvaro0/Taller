@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import os
@@ -35,6 +36,9 @@ final class AppModel {
     @ObservationIgnored private var hookServer: HookServer?
     @ObservationIgnored private var loops: [Task<Void, Never>] = []
 
+    static let resumeKey = "resumeOnReopen"
+    @ObservationIgnored private let notifier = Notifier()
+
     private static let log = Logger(subsystem: "local.taller.app", category: "AppModel")
 
     init(supportURL: URL = AppModel.defaultSupportURL()) {
@@ -53,7 +57,9 @@ final class AppModel {
         }
 
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
-        sessions = registry.records.map { SessionModel(record: $0, launchMode: .restore) }
+        let resume = UserDefaults.standard.object(forKey: AppModel.resumeKey) as? Bool ?? true
+        sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
+        notifier.onOpenSession = { [weak self] id in self?.select(id) }
 
         startHookServer()
         startLoops()
@@ -159,9 +165,9 @@ final class AppModel {
             command: command,
             extraEnv: ["TALLER_SOCKET": socketURL.path]
         )
-        terminal.onKeypress = { [weak s] in
+        terminal.onKeypress = { [weak self, weak s] in
             guard let s else { return }
-            s.status = s.status.keypress(now: Date())
+            self?.setStatus(s, s.status.keypress(now: Date()))
         }
         terminal.onProcessExit = { [weak self] in
             self?.claudeExited(id)
@@ -226,7 +232,7 @@ final class AppModel {
         guard let s = session(envelope.tallerSessionID),
               let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
         let id = s.id
-        s.status = s.status.reduce(event, now: Date())
+        setStatus(s, s.status.reduce(event, now: Date()))
 
         switch event {
         case .sessionStart(let claudeSessionID):
@@ -248,7 +254,7 @@ final class AppModel {
     private func claudeExited(_ id: UUID) {
         guard let s = session(id) else { return }
         s.shellExited = true
-        s.status = s.status.reduce(.processExited, now: Date())
+        setStatus(s, s.status.reduce(.processExited, now: Date()))
         setClaudeWasRunning(false, id: id)
     }
 
@@ -256,6 +262,18 @@ final class AppModel {
         guard registry.records.first(where: { $0.id == id })?.claudeWasRunning != value else { return }
         registry.update(id: id) { $0.claudeWasRunning = value }
         save()
+    }
+
+    /// Único punto donde cambia el estado por eventos: compara antes y después para avisar.
+    private func setStatus(_ s: SessionModel, _ new: SessionStatus) {
+        let old = s.status
+        guard old != new else { return }
+        s.status = new
+        notifier.notifyIfNeeded(
+            session: s, old: old, new: new,
+            appIsActive: NSApp.isActive,
+            isVisible: visibleIDs.contains(s.id)
+        )
     }
 
     // MARK: Temporizadores
@@ -281,7 +299,7 @@ final class AppModel {
         let now = Date()
         for s in sessions {
             let next = s.status.tick(now: now)
-            if next != s.status { s.status = next }
+            if next != s.status { setStatus(s, next) }
         }
     }
 
