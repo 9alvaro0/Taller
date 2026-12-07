@@ -117,6 +117,34 @@ final class AppModel {
         return record.id
     }
 
+    /// Abre una sesión nueva en `folder` que retoma la conversación (`claude --resume <id>`). Si
+    /// ya está abierta en otra sesión, va a esa. No se apunta en recientes: la carpeta ya lo está.
+    @discardableResult
+    func openConversation(folder: String, conversationID: String) -> UUID? {
+        guard ConversationHistory.isSafeID(conversationID) else { return nil }
+        if let existing = session(forConversation: conversationID) {
+            select(existing)
+            return existing
+        }
+        // Los mismos argumentos de Claude Code que otra sesión de la carpeta, si la hay.
+        let arguments = registry.records(atPath: folder).first?.claudeArguments
+        var record = registry.addNew(path: folder)
+        registry.update(id: record.id) {
+            $0.claudeSessionID = conversationID
+            // `.restore` solo lanza Claude Code si estaba abierto; así retoma con `--resume <id>`.
+            $0.claudeWasRunning = true
+            $0.claudeArguments = arguments
+        }
+        record.claudeSessionID = conversationID
+        record.claudeWasRunning = true
+        record.claudeArguments = arguments
+        sessions.append(SessionModel(record: record, launchMode: .restore))
+        refreshNames()
+        save()
+        select(record.id)
+        return record.id
+    }
+
     /// Últimas carpetas abiertas (más reciente primero), aunque se cerrara su sesión.
     private(set) var recentPaths: [String] =
         UserDefaults.standard.stringArray(forKey: ProjectFolders.recentsKey) ?? []

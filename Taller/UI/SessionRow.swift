@@ -25,6 +25,7 @@ struct SessionRow: View {
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
+            Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
             if session.git != nil {
                 Button("Nueva sesión en un worktree…") { actions.newWorktree(from: session.id) }
             }
