@@ -10,10 +10,14 @@ if ! command -v xcodegen >/dev/null 2>&1; then
     exit 1
 fi
 
-if pgrep -x Taller >/dev/null; then
-    echo "Taller está abierta. Ciérrala y vuelve a ejecutar el script." >&2
-    exit 1
-fi
+fail_if_running() {
+    if pgrep -x Taller >/dev/null; then
+        echo "Taller está abierta. Ciérrala y vuelve a ejecutar el script." >&2
+        exit 1
+    fi
+}
+
+fail_if_running
 
 echo "Generando el proyecto…"
 xcodegen generate --quiet
@@ -32,8 +36,12 @@ if [[ ! -d "$built" ]]; then
     exit 1
 fi
 
-target="/Applications/Taller.app"
-staging="/Applications/Taller.app.nueva"
+# TALLER_INSTALL_DIR solo para probar el script sin tocar /Applications.
+install_dir="${TALLER_INSTALL_DIR:-/Applications}"
+target="$install_dir/Taller.app"
+staging="$install_dir/Taller.app.nueva"
+# La compilación tarda minutos: puede que se haya abierto entretanto.
+fail_if_running
 rm -rf "$staging"
 ditto "$built" "$staging"
 rm -rf "$target"
