@@ -7,7 +7,8 @@ import TallerCore
 @Observable @MainActor
 final class AppModel {
     private(set) var sessions: [SessionModel] = []
-    var selectedID: UUID?
+    /// Sesión del panel principal. Se cambia solo con `select(_:)`.
+    private(set) var selectedID: UUID?
     private(set) var isSplit = false
     private(set) var secondaryID: UUID?
 
@@ -143,10 +144,15 @@ final class AppModel {
 
     func shortcutNumber(for id: UUID) -> Int? { registry.shortcutNumber(for: id) }
 
-    /// Lanza la terminal de la sesión si aún no está lanzada.
+    /// Lanza la terminal de la sesión si aún no está lanzada. Si la carpeta ya no existe no
+    /// lanza nada ni toca el registro: marca `folderMissing` y la interfaz lo explica.
     func launchIfNeeded(_ id: UUID) {
         guard let s = session(id), s.terminal == nil,
               let record = registry.records.first(where: { $0.id == id }) else { return }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: record.path, isDirectory: &isDirectory)
+        s.folderMissing = !(exists && isDirectory.boolValue)
+        guard !s.folderMissing else { return }
         let command = LaunchCommand.make(record: record, mode: s.launchMode, settingsPath: settingsURL.path)
         let terminal = TerminalSession(
             record: record,
@@ -166,6 +172,21 @@ final class AppModel {
             now: Date()
         )
         terminal.start()
+    }
+
+    /// Vuelve a abrir una sesión cuya shell ha terminado, en modo `.restore`. Crea una
+    /// `TerminalSession` nueva: el PTY anterior ya no existe.
+    func relaunch(_ id: UUID) {
+        guard let s = session(id), s.shellExited else { return }
+        if let old = s.terminal {
+            old.onProcessExit = nil
+            old.onKeypress = nil
+            old.terminate()
+        }
+        s.terminal = nil
+        s.shellExited = false
+        s.launchMode = .restore
+        launchIfNeeded(id)
     }
 
     /// Para el servidor de hooks fuera del hilo principal (`stop()` puede bloquear hasta 2 s).
@@ -223,6 +244,7 @@ final class AppModel {
     /// La shell de la terminal ha terminado.
     private func claudeExited(_ id: UUID) {
         guard let s = session(id) else { return }
+        s.shellExited = true
         s.status = s.status.reduce(.processExited, now: Date())
         setClaudeWasRunning(false, id: id)
     }
@@ -268,9 +290,11 @@ final class AppModel {
         let url = URL(fileURLWithPath: s.record.path)
         Task { [weak s] in
             let info = await GitInspector.inspect(at: url)
+            let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
             guard let s else { return }
             s.gitRefreshInFlight = false
             if s.git != info { s.git = info }
+            if s.xcodeProject != project { s.xcodeProject = project }
         }
     }
 
