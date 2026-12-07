@@ -6,6 +6,7 @@ struct TallerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = TallerApp.makeModel()
     @State private var windowState = WindowState()
+    @State private var player = PlayerModel()
 
     /// Comprueba la instancia única antes de crear el modelo: si ya hay otro Taller abierto,
     /// avisa y sale sin arrancar HookServer ni tocar ficheros.
@@ -20,7 +21,7 @@ struct TallerApp: App {
 
     var body: some Scene {
         Window("Taller", id: "main") {
-            RootView(model: model, window: windowState)
+            RootView(model: model, window: windowState, player: player)
                 .frame(minWidth: 900, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
