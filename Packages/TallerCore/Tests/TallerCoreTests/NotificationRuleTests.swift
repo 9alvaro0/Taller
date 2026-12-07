@@ -37,6 +37,14 @@ import Testing
         #expect(rule(.waiting(message: "a"), idle) == nil)
     }
 
+    /// Esperando → tecla (pasa a trabajando sin caducidad) → Stop: avisa "Ha terminado".
+    @Test func stopTrasResponderConUnaTeclaAvisaTerminado() {
+        let waiting = SessionStatus.waiting(message: "Permiso")
+        let afterKey = waiting.keypress(now: t)
+        let afterStop = afterKey.reduce(.stop, now: t.addingTimeInterval(30))
+        #expect(rule(afterKey, afterStop) == .finished)
+    }
+
     @Test func desactivadoNoAvisa() {
         #expect(rule(working, idle, enabled: false) == nil)
     }

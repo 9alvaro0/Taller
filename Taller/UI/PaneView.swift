@@ -40,6 +40,18 @@ struct PaneArea: View {
                     ForEach(panes(layout)) { pane in
                         paneOverlay(pane)
                     }
+
+                    if window.findOpen, let pane = panes(layout).first(where: \.isFocused),
+                       let terminal = pane.session.terminal {
+                        FindBar(terminal: terminal, window: window, onClose: actions.closeFind)
+                            // Otra sesión u otro panel: barra nueva, que busca en su terminal.
+                            .id(pane.session.id)
+                            .padding(.top, 8)
+                            .padding(.trailing, 12)
+                            .frame(width: pane.content.width, height: pane.content.height, alignment: .topTrailing)
+                            .position(x: pane.content.midX, y: pane.content.midY)
+                            .zIndex(4)
+                    }
                 }
             }
         }
@@ -124,7 +136,9 @@ struct PaneArea: View {
         // Las ocultas tienen siempre el tamaño de la zona entera (sin dividir ni cabecera),
         // así que dividir o cambiar de sesión no redimensiona su PTY.
         let rect = terminalRect(in: pane?.content ?? hiddenArea, session: session)
+        // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal.
         let isFocused = pane?.isFocused == true && !window.paletteOpen
+            && !(window.findOpen && window.findFieldFocused)
         TerminalHostView(
             session: terminal,
             isVisible: isVisible,

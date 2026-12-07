@@ -119,6 +119,83 @@ import Testing
         #expect(session.waitUntilEmpty())
     }
 
+    /// Líder de sesión con un hijo que hace `setsid()` (sale de la sesión) y queda dormido.
+    /// Devuelve el sid y el pid del escapado, que el hijo escribe en una tubería.
+    private func spawnWithEscapee() throws -> (sid: pid_t, escapee: pid_t) {
+        let script = #"pipe(R, W); if (fork() == 0) { close R; POSIX::setsid(); print W "$$\n"; close W; exec("/bin/sleep", "30"); } close W; my $p = <R>; print STDOUT $p; exec("/bin/sleep", "30");"#
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSID))
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        var fds: [Int32] = [0, 0]
+        guard pipe(&fds) == 0 else { throw POSIXError(.EIO) }
+        posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO)
+        posix_spawn_file_actions_addclose(&actions, fds[0])
+        let args = ["/usr/bin/perl", "-MPOSIX", "-e", script]
+        var argv: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        var envp: [UnsafeMutablePointer<CChar>?] = [nil]
+        var pid: pid_t = 0
+        let rc = posix_spawn(&pid, "/usr/bin/perl", &actions, &attr, &argv, &envp)
+        close(fds[1])
+        defer { close(fds[0]) }
+        guard rc == 0 else { throw POSIXError(POSIXErrorCode(rawValue: rc) ?? .EINVAL) }
+        let line = FileHandle(fileDescriptor: fds[0], closeOnDealloc: false).availableData
+        let escapee = pid_t(String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        return (pid, escapee)
+    }
+
+    @Test func encuentraYMataLoQueSeEscapoConSetsid() throws {
+        let (sid, escapee) = try spawnWithEscapee()
+        defer {
+            kill(escapee, SIGKILL)
+            kill(sid, SIGKILL)
+            var status: Int32 = 0
+            waitpid(sid, &status, 0)
+        }
+        try #require(escapee > 1)
+        #expect(getsid(escapee) == escapee)
+        #expect(!SessionProcesses.pids(inSession: sid).contains(escapee))
+
+        let escaped = SessionProcesses.escapedDescendants(ofSession: sid)
+        #expect(escaped.map(\.pid) == [escapee])
+        #expect(SessionProcesses.alive(escaped).count == 1)
+
+        // Aunque muera la sesión (y launchd adopte al escapado), la identidad sigue valiendo.
+        SessionProcesses.signalSession(sid, SIGKILL)
+        var status: Int32 = 0
+        waitpid(sid, &status, 0)
+        #expect(SessionProcesses.escapedDescendants(ofSession: sid).isEmpty)
+        #expect(SessionProcesses.killSurvivors(inSessions: [sid], escaped: escaped, timeout: 0.2) == false)
+        let deadline = Date().addingTimeInterval(2)
+        while !SessionProcesses.alive(escaped).isEmpty && Date() < deadline { usleep(20_000) }
+        #expect(SessionProcesses.alive(escaped).isEmpty)
+    }
+
+    @Test func sesionCaducadaSeDetectaPorLaIdentidadDelLider() throws {
+        let session = try SpawnedSession()
+        _ = session.waitForTwoGroups()
+        let leader = try #require(SessionProcesses.identity(of: session.sid))
+        #expect(SessionProcesses.sessionIsStillOurs(session.sid, leader: leader))
+        // Otro proceso con el mismo pid (hora de arranque distinta): ya no es nuestra.
+        let impostor = try #require(SessionProcesses.identity(of: getpid()))
+        let fake = SessionProcesses.Identity(pid: session.sid, startSeconds: impostor.startSeconds &+ 1, startMicroseconds: 0)
+        #expect(!SessionProcesses.sessionIsStillOurs(session.sid, leader: fake))
+        // Sin nadie con ese pid, los hijos que queden siguen siendo nuestros.
+        #expect(SessionProcesses.identity(of: 999_999) == nil)
+        #expect(SessionProcesses.sessionIsStillOurs(999_999, leader: fake))
+    }
+
+    @Test func sinEscapadosDevuelveVacio() throws {
+        let session = try SpawnedSession()
+        _ = session.waitForTwoGroups()
+        #expect(SessionProcesses.escapedDescendants(ofSession: session.sid).isEmpty)
+        #expect(SessionProcesses.escapedDescendants(ofSession: 1).isEmpty)
+    }
+
     @Test func killSurvivorsSinSupervivientesVuelveEnseguida() {
         let start = Date()
         #expect(SessionProcesses.killSurvivors(inSessions: [0, 1], timeout: 2))

@@ -85,6 +85,12 @@ struct SidebarView: View {
                         .font(Theme.chrome(11))
                         .frame(minWidth: 18, minHeight: 18)
                         .background(Theme.attentionBadge, in: Capsule())
+                    Spacer(minLength: 0)
+                    // Solo en el grupo de atención: atajo para saltar a la siguiente.
+                    Text("⌘⇧A")
+                        .font(Theme.mono(11))
+                        .foregroundStyle(Theme.mutedText)
+                        .help("Ir a la siguiente que espera respuesta ⌘⇧A")
                 }
             }
             .font(Theme.chrome(12, .medium))

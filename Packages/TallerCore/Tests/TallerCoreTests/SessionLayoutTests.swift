@@ -7,6 +7,21 @@ import Testing
     var order: [UUID] { [a, b, c, d] }
     let now = Date(timeIntervalSince1970: 1_000)
 
+    // MARK: nextWaiting
+
+    @Test func siguienteEsperandoDaLaVueltaYNoDevuelveLaActual() {
+        #expect(SessionLayout.nextWaiting(after: b, order: order, waiting: [a, d]) == d)
+        #expect(SessionLayout.nextWaiting(after: d, order: order, waiting: [a, d]) == a)
+        #expect(SessionLayout.nextWaiting(after: a, order: order, waiting: [a]) == nil)
+        #expect(SessionLayout.nextWaiting(after: a, order: order, waiting: []) == nil)
+    }
+
+    @Test func siguienteEsperandoSinActualEmpiezaPorElPrincipio() {
+        #expect(SessionLayout.nextWaiting(after: nil, order: order, waiting: [c, d]) == c)
+        #expect(SessionLayout.nextWaiting(after: UUID(), order: order, waiting: [c]) == c)
+        #expect(SessionLayout.nextWaiting(after: nil, order: [], waiting: [a]) == nil)
+    }
+
     // MARK: secondary
 
     @Test func secundariaEsLaPrimeraEsperandoDistintaDeLaSeleccionada() {

@@ -19,6 +19,9 @@ struct SessionToolbar: View {
                     diff(git)
                 }
                 StatusPill(status: session.status)
+                if let usage = session.tokenUsage {
+                    tokensChip(usage, context: session.contextTokens)
+                }
             }
             .layoutPriority(1)
 
@@ -62,6 +65,27 @@ struct SessionToolbar: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rama \(branch)")
+    }
+
+    /// Tokens de la conversación. La ayuda da el desglose y el contexto actual.
+    private func tokensChip(_ usage: TokenUsage, context: Int?) -> some View {
+        var lines = [
+            "Tokens de esta conversación: \(SessionText.tokens(usage.total))",
+            "Entrada \(SessionText.tokens(usage.input)) · salida \(SessionText.tokens(usage.output))",
+            "Caché: leída \(SessionText.tokens(usage.cacheRead)) · escrita \(SessionText.tokens(usage.cacheCreation))",
+        ]
+        if let context { lines.append("Contexto actual: \(SessionText.tokens(context))") }
+        return HStack(spacing: 5) {
+            Image(systemName: "number")
+                .font(.system(size: 10, weight: .semibold))
+            Text(context.map { "\(SessionText.tokens($0)) ctx" } ?? SessionText.tokens(usage.total))
+        }
+        .font(Theme.mono(12))
+        .foregroundStyle(Theme.tertiaryText)
+        .lineLimit(1)
+        .help(lines.joined(separator: "\n"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lines.joined(separator: ". "))
     }
 
     private func diff(_ git: GitInfo) -> some View {

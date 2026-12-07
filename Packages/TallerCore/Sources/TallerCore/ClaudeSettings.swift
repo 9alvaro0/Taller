@@ -10,13 +10,8 @@ public enum ClaudeSettings {
 
     private static let eventsWithMatcher: Set<String> = ["PreToolUse", "PostToolUse"]
 
-    /// Entrecomilla con comillas simples POSIX, escapando las comillas simples internas.
-    static func shellQuote(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
     public static func tallerHooks(hookPath: String) -> [String: Any] {
-        let quoted = shellQuote(hookPath)
+        let quoted = ShellQuote.quote(hookPath)
         var hooks: [String: Any] = [:]
         for event in hookEvents {
             var entry: [String: Any] = [

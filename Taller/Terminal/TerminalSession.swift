@@ -27,9 +27,55 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     /// shell (relanzar, o ⌘W/⌘Q sobre una sesión con la shell ya terminada).
     private var sessionID: pid_t = 0
 
-    static let backgroundColor = NSColor(srgbRed: 0x0E / 255, green: 0x0F / 255, blue: 0x11 / 255, alpha: 1)
-    static let foregroundColor = NSColor(srgbRed: 0xCF / 255, green: 0xD2 / 255, blue: 0xD6 / 255, alpha: 1)
-    static let fontSize: CGFloat = 13.5
+    /// Fondo y texto de la terminal en oscuro y en claro. Son colores fijos (no dinámicos): la
+    /// vista los elige al cambiar su apariencia (`TallerTerminalView.applyColors`).
+    static let darkBackground = NSColor(hex: 0x0E0F11)
+    static let darkForeground = NSColor(hex: 0xCFD2D6)
+    static let lightBackground = NSColor(hex: 0xFBFBFC)
+    static let lightForeground = NSColor(hex: 0x1C1D20)
+    /// Clave de UserDefaults del tamaño de letra de las terminales (⌘+, ⌘−, ⌘0 y Ajustes).
+    static let fontSizeKey = "terminalFontSize"
+    static let defaultFontSize: CGFloat = 13.5
+    static let fontSizeRange: ClosedRange<CGFloat> = 9...28
+
+    static var fontSize: CGFloat {
+        let stored = UserDefaults.standard.object(forKey: fontSizeKey) as? Double
+        return stored.map { min(max(CGFloat($0), fontSizeRange.lowerBound), fontSizeRange.upperBound) }
+            ?? defaultFontSize
+    }
+
+    /// Aplica un tamaño de letra nuevo (la terminal se redimensiona y avisa al PTY).
+    func setFontSize(_ size: CGFloat) {
+        guard terminalView.font.pointSize != size else { return }
+        terminalView.font = Self.terminalFont(size: size)
+    }
+
+    // MARK: Buscar (⌘F)
+
+    private static func searchOptions(_ term: String) -> SearchOptions {
+        // Distingue mayúsculas solo si el texto buscado tiene alguna, como en los editores.
+        SearchOptions(caseSensitive: term != term.lowercased())
+    }
+
+    /// Selecciona la coincidencia siguiente (o anterior) y la desplaza a la vista.
+    @discardableResult
+    func find(_ term: String, backwards: Bool = false) -> Bool {
+        guard !term.isEmpty else { clearSearch(); return false }
+        let options = Self.searchOptions(term)
+        return backwards
+            ? terminalView.findPrevious(term, options: options)
+            : terminalView.findNext(term, options: options)
+    }
+
+    /// Posición de la coincidencia actual y total, para el contador "2 de 14".
+    func matchSummary(_ term: String) -> (index: Int, total: Int) {
+        guard !term.isEmpty else { return (0, 0) }
+        return terminalView.searchMatchSummary(term, options: Self.searchOptions(term))
+    }
+
+    func clearSearch() {
+        terminalView.clearSearch()
+    }
 
     /// Clave de UserDefaults del ajuste "Usar ⌥ como Meta". Por defecto `false`: con ⌥ como
     /// Meta no se pueden escribir `@ # | \ [ ] { } ~` en un teclado español.
@@ -56,8 +102,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 
         terminalView.optionAsMetaKey = Self.optionAsMetaEnabled
         terminalView.font = Self.terminalFont()
-        terminalView.nativeBackgroundColor = Self.backgroundColor
-        terminalView.nativeForegroundColor = Self.foregroundColor
+        terminalView.applyColors()
         terminalView.processDelegate = self
     }
 
@@ -75,8 +120,13 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         // `startProcess` hace el `forkpty` y publica `shellPid` de forma síncrona.
         if let pid = terminalView.process?.shellPid, pid > 1 {
             sessionID = pid
+            shellIdentity = SessionProcesses.identity(of: pid)
         }
     }
+
+    /// La shell tal como arrancó (pid y hora de arranque). Si más tarde otro proceso hereda su
+    /// pid y es líder de su propia sesión, `sessionID` ya no es nuestro y no se toca.
+    private var shellIdentity: SessionProcesses.Identity?
 
     /// Mata la sesión entera, no solo la shell: `SIGHUP` a todos los procesos de la sesión
     /// POSIX de la shell, luego el `terminate()` de SwiftTerm (`SIGTERM` a la shell) y, si a
@@ -87,13 +137,17 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     /// sesión y todo lo que se lanza en el PTY comparte `sid == shellPid`. El grupo de
     /// procesos de la shell NO lo contiene todo: con `-i` zsh activa el control de trabajos
     /// y Claude Code y sus hijos van en grupos propios, así que se mata por sesión
-    /// (`SessionProcesses`). Lo que haga `setsid()` por su cuenta se escapa.
+    /// (`SessionProcesses`). Lo que haga `setsid()` por su cuenta sale de la sesión: se recoge
+    /// antes de matarla siguiendo los `ppid` (`escapedDescendants`) y recibe las mismas señales.
     func terminate() {
-        guard let sid = beginTermination() else { return }
+        guard let (sid, escaped) = beginTermination() else { return }
+        let leader = shellIdentity
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.killGracePeriod) {
-            if !SessionProcesses.pids(inSession: sid).isEmpty {
+            if leader.map({ SessionProcesses.sessionIsStillOurs(sid, leader: $0) }) ?? true,
+               !SessionProcesses.pids(inSession: sid).isEmpty {
                 SessionProcesses.signalSession(sid, SIGKILL)
             }
+            SessionProcesses.signal(escaped, SIGKILL)
         }
     }
 
@@ -105,21 +159,33 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     /// a la vez, se espera hasta `exitGracePeriod` en total (no por sesión) a que se vacíen
     /// y se remata con `SIGKILL` lo que quede, todo antes de volver.
     static func terminateAllAndWait(_ sessions: [TerminalSession]) {
-        let sids = sessions.compactMap { $0.beginTermination() }
-        SessionProcesses.killSurvivors(inSessions: sids, timeout: exitGracePeriod)
+        let targets = sessions.compactMap { $0.beginTermination() }
+        SessionProcesses.killSurvivors(
+            inSessions: targets.map(\.sid), escaped: targets.flatMap(\.escaped), timeout: exitGracePeriod
+        )
     }
 
-    /// `SIGHUP` a la sesión y `terminate()` de SwiftTerm. Devuelve el id de sesión guardado en
-    /// `start()` (válido aunque la shell ya haya salido y `shellPid` sea 0), o `nil` si la
-    /// shell no llegó a arrancar. El filtro `getsid == sid` de `SessionProcesses` acota el
-    /// riesgo de que el pid se haya reutilizado.
-    private func beginTermination() -> pid_t? {
-        let sid = sessionID
+    /// `SIGHUP` a la sesión (y a lo que se escapó de ella con `setsid()`) y `terminate()` de
+    /// SwiftTerm. Devuelve el id de sesión guardado en `start()` (válido aunque la shell ya haya
+    /// salido y `shellPid` sea 0) y los escapados, o `nil` si la shell no llegó a arrancar o si
+    /// su pid lo tiene ya otro proceso (sesión ajena: no se envía nada). La hora de arranque de
+    /// la shell y la de los escapados evitan actuar sobre pids reutilizados.
+    private func beginTermination() -> (sid: pid_t, escaped: [SessionProcesses.Identity])? {
+        var sid = sessionID
+        if sid > 1, let leader = shellIdentity, !SessionProcesses.sessionIsStillOurs(sid, leader: leader) {
+            AppLog.error("El pid \(sid) de la shell ya es de otro proceso: no se envían señales", category: "Terminal")
+            sessionID = 0
+            sid = 0
+        }
+        var escaped: [SessionProcesses.Identity] = []
         if sid > 1 {
+            // Antes de la señal: al morir su padre, launchd los adopta y dejan de colgar de la sesión.
+            escaped = SessionProcesses.escapedDescendants(ofSession: sid)
             SessionProcesses.signalSession(sid, SIGHUP)
+            SessionProcesses.signal(escaped, SIGHUP)
         }
         terminalView.terminate()
-        return sid > 1 ? sid : nil
+        return sid > 1 ? (sid, escaped) : nil
     }
 
     /// Escribe texto en la terminal como si lo tecleara el usuario.
@@ -161,14 +227,14 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     }
 
     /// JetBrains Mono (nombre PostScript, luego familia) o, si no está, SF Mono.
-    private static func terminalFont() -> NSFont {
-        if let font = NSFont(name: "JetBrainsMono-Regular", size: fontSize) {
+    private static func terminalFont(size: CGFloat = fontSize) -> NSFont {
+        if let font = NSFont(name: "JetBrainsMono-Regular", size: size) {
             return font
         }
-        if let font = NSFontManager.shared.font(withFamily: "JetBrains Mono", traits: [], weight: 5, size: fontSize) {
+        if let font = NSFontManager.shared.font(withFamily: "JetBrains Mono", traits: [], weight: 5, size: size) {
             return font
         }
-        return NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
     }
 }
 
@@ -191,6 +257,25 @@ final class TallerTerminalView: LocalProcessTerminalView {
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         registerForDraggedTypes([.fileURL])
+    }
+
+    // MARK: Apariencia
+
+    private var appliedDark: Bool?
+
+    /// Fondo y texto según la apariencia efectiva de la vista (la de la ventana, que fija el
+    /// ajuste Apariencia). Solo toca SwiftTerm si cambia.
+    func applyColors() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        guard dark != appliedDark else { return }
+        appliedDark = dark
+        nativeBackgroundColor = dark ? TerminalSession.darkBackground : TerminalSession.lightBackground
+        nativeForegroundColor = dark ? TerminalSession.darkForeground : TerminalSession.lightForeground
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
     }
 
     // MARK: Teclado
@@ -256,18 +341,13 @@ final class TallerTerminalView: LocalProcessTerminalView {
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         let urls = fileURLs(from: sender)
         guard !urls.isEmpty else { return false }
-        send(txt: urls.map { Self.shellQuote($0.path) }.joined(separator: " ") + " ")
+        send(txt: urls.map { ShellQuote.quote($0.path) }.joined(separator: " ") + " ")
         return true
     }
 
     private func fileURLs(from info: any NSDraggingInfo) -> [URL] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         return info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
-    }
-
-    /// Comillas simples POSIX: `'` pasa a `'\''`.
-    static func shellQuote(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
     // MARK: Enlaces

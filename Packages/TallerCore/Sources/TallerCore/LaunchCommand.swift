@@ -13,10 +13,10 @@ public enum LaunchCommand {
 
     public static func make(record: SessionRecord, mode: LaunchMode, settingsPath: String) -> String {
         let shell = #"exec "$SHELL" -l"#
-        let settings = ClaudeSettings.shellQuote(settingsPath)
+        let settings = ShellQuote.quote(settingsPath)
         switch mode {
         case .fresh:
-            return "claude --settings \(settings); \(shell)"
+            return "claude --settings \(settings)\(extra(record)); \(shell)"
         case .restore:
             guard record.claudeWasRunning else { return shell }
             return "\(resume(record: record, settingsPath: settingsPath)); \(shell)"
@@ -31,10 +31,19 @@ public enum LaunchCommand {
 
     /// `claude --resume <id>` si hay id (un id vacío cuenta como ausente), si no `--continue`.
     private static func resume(record: SessionRecord, settingsPath: String) -> String {
-        let settings = ClaudeSettings.shellQuote(settingsPath)
+        let settings = ShellQuote.quote(settingsPath)
         if let id = record.claudeSessionID, !id.isEmpty {
-            return "claude --resume \(ClaudeSettings.shellQuote(id)) --settings \(settings)"
+            return "claude --resume \(ShellQuote.quote(id)) --settings \(settings)\(extra(record))"
         }
-        return "claude --continue --settings \(settings)"
+        return "claude --continue --settings \(settings)\(extra(record))"
+    }
+
+    /// Argumentos del usuario para este repo, con un espacio delante; vacío si no hay. Van sin
+    /// entrecomillar a propósito: son texto de línea de órdenes que escribe él mismo. Si no son
+    /// válidos (`SessionRecord.argumentsProblem`, p. ej. un `sessions.json` editado a mano) se
+    /// omiten, para que la sesión siga arrancando.
+    private static func extra(_ record: SessionRecord) -> String {
+        guard SessionRecord.argumentsProblem(record.claudeArguments) == nil else { return "" }
+        return SessionRecord.cleanArguments(record.claudeArguments).map { " \($0)" } ?? ""
     }
 }

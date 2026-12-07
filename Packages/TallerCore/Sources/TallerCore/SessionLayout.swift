@@ -43,6 +43,18 @@ public enum SessionLayout {
         return remaining[min(i, remaining.count - 1)]
     }
 
+    /// ⌘⇧A: la siguiente sesión en espera después de `current` en `order`, dando la vuelta.
+    /// Nunca devuelve `current`; `nil` si no hay otra esperando.
+    public static func nextWaiting(after current: UUID?, order: [UUID], waiting: Set<UUID>) -> UUID? {
+        guard !order.isEmpty else { return nil }
+        let start = current.flatMap { order.firstIndex(of: $0) } ?? -1
+        for offset in 1...order.count {
+            let id = order[(start + offset) % order.count]
+            if id != current && waiting.contains(id) { return id }
+        }
+        return nil
+    }
+
     /// Grupo "Necesitan tu atención" (solo `waiting`) y el resto, conservando el orden.
     public static func partition<T>(
         _ items: [T],

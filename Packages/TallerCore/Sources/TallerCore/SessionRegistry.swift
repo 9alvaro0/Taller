@@ -96,18 +96,24 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         return i + 1
     }
 
+    /// Copia de la versión anterior que deja `save(to:)` junto al fichero.
+    public static func backupURL(for url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).bak")
+    }
+
     /// Registro vacío si el fichero no existe. Si existe pero no se puede leer o decodificar,
-    /// lo renombra a `<nombre>.corrupt-<ISO8601>` y devuelve un registro vacío: así el
-    /// siguiente `save` no destruye lo que hubiera.
+    /// lo renombra a `<nombre>.corrupt-<ISO8601>` (así el siguiente `save` no destruye lo que
+    /// hubiera) y recurre a la copia `.bak` de la versión anterior; sin copia válida, vacío.
     public static func load(from url: URL) -> SessionRegistry {
         guard FileManager.default.fileExists(atPath: url.path) else { return SessionRegistry() }
-        do {
-            let data = try Data(contentsOf: url)
-            return try JSONDecoder().decode(SessionRegistry.self, from: data)
-        } catch {
-            quarantine(url)
-            return SessionRegistry()
-        }
+        if let registry = decode(url) { return registry }
+        quarantine(url)
+        return decode(backupURL(for: url)) ?? SessionRegistry()
+    }
+
+    private static func decode(_ url: URL) -> SessionRegistry? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(SessionRegistry.self, from: data)
     }
 
     private static func quarantine(_ url: URL) {
@@ -126,6 +132,8 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         try? FileManager.default.moveItem(at: url, to: target)
     }
 
+    /// Escribe de forma atómica. Antes, si el contenido cambia, guarda la versión anterior en
+    /// `<nombre>.bak` (solo si se puede decodificar: una copia rota no sirve de respaldo).
     public func save(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -133,6 +141,10 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true
         )
+        if let previous = try? Data(contentsOf: url), previous != data,
+           (try? JSONDecoder().decode(SessionRegistry.self, from: previous)) != nil {
+            try? previous.write(to: Self.backupURL(for: url), options: .atomic)
+        }
         try data.write(to: url, options: .atomic)
     }
 }

@@ -5,7 +5,6 @@
 // docs/superpowers/specs/2026-12-07-reproductor-spotify-design.md §6.4.
 
 import AppKit
-import os
 import TallerCore
 
 /// Portada descargada y su color dominante.
@@ -19,7 +18,6 @@ actor ArtworkLoader {
     private let session: URLSession
     private let cache = NSCache<NSURL, ArtworkBox>()
     private var inFlight: [URL: Task<Artwork?, Never>] = [:]
-    private static let log = Logger(subsystem: "local.taller.app", category: "Spotify")
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -70,7 +68,7 @@ actor ArtworkLoader {
             guard let image = NSImage(data: data) else { return nil }
             return Artwork(image: image, dominant: dominantColor(of: image))
         } catch {
-            log.error("No se pudo descargar la portada: \(error.localizedDescription, privacy: .public)")
+            AppLog.error("No se pudo descargar la portada: \(error.localizedDescription)", category: "Spotify")
             return nil
         }
     }
