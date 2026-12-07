@@ -1,6 +1,7 @@
 import AppKit
 import CoreTransferable
 import SwiftUI
+import TallerCore
 import UniformTypeIdentifiers
 
 /// Barra lateral: buscador ⌘K, grupo de atención, sesiones, reproductor de Spotify y pie con "Nueva sesión".
@@ -184,6 +185,29 @@ struct SidebarView: View {
         .accessibilityHint(reason)
     }
 
+    /// "Hoy 3,4 M": tokens nuevos de Claude Code hoy. La ayuda da el desglose y los proyectos.
+    private func dailyUsageLabel(_ usage: DailyUsage) -> some View {
+        let total = usage.total
+        var lines = [
+            "Claude Code hoy (también fuera de Taller): \(SessionText.tokens(usage.fresh)) tokens nuevos",
+            "Entrada \(SessionText.tokens(total.input)) · salida \(SessionText.tokens(total.output)) · caché escrita \(SessionText.tokens(total.cacheCreation))",
+            "Caché leída (no se suma): \(SessionText.tokens(total.cacheRead))",
+        ]
+        let top = usage.topProjects(5)
+        if !top.isEmpty {
+            lines.append("")
+            lines += top.map { "\($0.name): \(SessionText.tokens($0.usage.input + $0.usage.output + $0.usage.cacheCreation))" }
+        }
+        return Text("Hoy \(SessionText.tokens(usage.fresh))")
+            .font(Theme.chrome(11))
+            .monospacedDigit()
+            .foregroundStyle(Theme.mutedText)
+            .lineLimit(1)
+            .fixedSize()
+            .help(lines.joined(separator: "\n"))
+            .accessibilityLabel(lines.joined(separator: ". "))
+    }
+
     private var footer: some View {
         HStack(spacing: 8) {
             Button(action: actions.newSession) {
@@ -203,6 +227,10 @@ struct SidebarView: View {
             .buttonStyle(.plain)
             .help("Nueva sesión ⌘N")
             .accessibilityLabel("Nueva sesión")
+
+            if let usage = model.dailyUsage.usage, usage.fresh > 0 {
+                dailyUsageLabel(usage)
+            }
 
             SettingsLink {
                 Image(systemName: "gearshape")

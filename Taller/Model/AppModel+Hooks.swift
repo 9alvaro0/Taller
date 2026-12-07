@@ -60,6 +60,7 @@ extension AppModel {
         case .stop:
             refreshGit(id)
             refreshUsage(id)
+            dailyUsage.refresh()
         default:
             break
         }

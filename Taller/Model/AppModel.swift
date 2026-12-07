@@ -41,6 +41,9 @@ final class AppModel {
     @ObservationIgnored var optionAsMeta = TerminalSession.optionAsMetaEnabled
     @ObservationIgnored var fontSize = TerminalSession.fontSize
 
+    /// Uso de Claude Code en el día, para el pie de la barra lateral.
+    @ObservationIgnored let dailyUsage = DailyUsageModel()
+
     static let resumeKey = "resumeOnReopen"
     @ObservationIgnored let notifier = Notifier()
 

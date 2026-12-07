@@ -13,6 +13,13 @@ extension AppModel {
                 self.visibleIDs.forEach { self.refreshGit($0) }
             }
         })
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.dailyUsage.refresh()
+                try? await Task.sleep(for: DailyUsageModel.refreshInterval)
+            }
+        })
     }
 
     // MARK: Git
