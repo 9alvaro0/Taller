@@ -63,7 +63,7 @@ public struct SpotifySnapshot: Equatable, Sendable {
     }
 
     /// Número con punto o coma decimal (AppleScript usa la del idioma del sistema).
-    static func number(_ text: String) -> Double? {
+    public static func number(_ text: String) -> Double? {
         guard let value = Double(text.replacingOccurrences(of: ",", with: ".")), value.isFinite else { return nil }
         return value
     }
