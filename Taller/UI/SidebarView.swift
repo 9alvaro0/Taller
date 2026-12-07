@@ -3,10 +3,11 @@ import CoreTransferable
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Barra lateral: buscador ⌘K, grupo de atención, sesiones y pie con "Nueva sesión".
+/// Barra lateral: buscador ⌘K, grupo de atención, sesiones, reproductor de Spotify y pie con "Nueva sesión".
 struct SidebarView: View {
     let model: AppModel
     let actions: AppActions
+    let player: PlayerModel
 
     /// Fila sobre la que se está arrastrando otra sesión.
     @State private var dropTarget: UUID?
@@ -48,6 +49,7 @@ struct SidebarView: View {
             if !model.liveStatusAvailable {
                 liveStatusWarning
             }
+            PlayerCard(player: player)
             footer
         }
         .background(Theme.sidebar)

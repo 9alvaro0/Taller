@@ -14,6 +14,9 @@ final class WindowState {
     /// La ventana principal está en pantalla. Solo para habilitar menús: las acciones
     /// comprueban `mainWindowIsVisible`, que mira la ventana en el momento.
     private(set) var isVisible = false
+    /// Visible y además no minimizada ni tapada del todo por otras ventanas. Lo usa el
+    /// reproductor para no consultar a Spotify cuando nadie lo ve.
+    private(set) var isOnScreen = false
 
     @ObservationIgnored private weak var mainWindow: NSWindow?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -54,6 +57,8 @@ final class WindowState {
     func refreshVisibility(closing: Bool = false) {
         let visible = !closing && mainWindowIsVisible
         if isVisible != visible { isVisible = visible }
+        let onScreen = visible && mainWindow.map { !$0.isMiniaturized && $0.occlusionState.contains(.visible) } == true
+        if isOnScreen != onScreen { isOnScreen = onScreen }
     }
 }
 
@@ -226,13 +231,14 @@ struct AppActions {
 struct RootView: View {
     let model: AppModel
     let window: WindowState
+    let player: PlayerModel
     @Environment(\.openWindow) private var openWindow
 
     private var actions: AppActions { AppActions(model: model, window: window) }
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(model: model, actions: actions)
+            SidebarView(model: model, actions: actions, player: player)
                 .frame(width: Theme.sidebarWidth)
                 .overlay(alignment: .trailing) {
                     Rectangle().fill(Theme.border).frame(width: 1)
@@ -267,6 +273,9 @@ struct RootView: View {
         }
         .onDisappear {
             window.refreshVisibility(closing: true)
+        }
+        .onChange(of: window.isOnScreen, initial: true) { _, onScreen in
+            player.setOnScreen(onScreen)
         }
         .onChange(of: model.isSplit) { _, isSplit in
             if !isSplit { window.focusedPane = .primary }
