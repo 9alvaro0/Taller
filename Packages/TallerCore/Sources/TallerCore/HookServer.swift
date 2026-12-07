@@ -2,7 +2,8 @@ import Foundation
 import Darwin
 
 /// Servidor local sobre socket Unix. Una conexión = un `HookEnvelope` en JSON, hasta EOF.
-/// Los datos no decodificables se descartan sin avisar.
+/// Los datos no decodificables se descartan sin avisar. Las conexiones se procesan en
+/// orden de llegada, así que los envelopes salen por `envelopes` en ese mismo orden.
 public final class HookServer: @unchecked Sendable {
     /// Límite por mensaje: 1 MB de payload en base64 más el sobre.
     static let maxMessageBytes = 4 * 1024 * 1024
@@ -11,61 +12,86 @@ public final class HookServer: @unchecked Sendable {
     public let envelopes: AsyncStream<HookEnvelope>
 
     private let socketPath: String
-    private let listenFD: Int32
     private let continuation: AsyncStream<HookEnvelope>.Continuation
+    private let wakeWriteFD: Int32
+    private let loopDone = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var stopped = false
-    private let handlers = DispatchQueue(label: "taller.hookserver.conn", attributes: .concurrent)
 
     public init(socketPath: String) throws {
         self.socketPath = socketPath
-        self.listenFD = try UnixSocket.listen(path: socketPath)
+        let listenFD = try UnixSocket.listen(path: socketPath)
+
+        var pipeFDs: [Int32] = [0, 0]
+        guard pipe(&pipeFDs) == 0 else {
+            let e = errno; close(listenFD); unlink(socketPath)
+            throw UnixSocketError.syscall("pipe", errno: e)
+        }
+        for fd in pipeFDs { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
+        let wakeRead = pipeFDs[0]
+        self.wakeWriteFD = pipeFDs[1]
+
         var cont: AsyncStream<HookEnvelope>.Continuation!
         self.envelopes = AsyncStream(bufferingPolicy: .unbounded) { cont = $0 }
         self.continuation = cont
 
-        let fd = listenFD
-        let thread = Thread { [weak self] in self?.acceptLoop(fd: fd) }
+        let continuation = cont!
+        let done = loopDone
+        let thread = Thread {
+            HookServer.acceptLoop(listenFD: listenFD, wakeFD: wakeRead, continuation: continuation)
+            // El hilo del bucle es el dueño de estos fds: nadie más puede cerrarlos mientras se usan.
+            close(listenFD)
+            close(wakeRead)
+            done.signal()
+        }
         thread.name = "taller.hookserver.accept"
         thread.start()
     }
 
     deinit { stop() }
 
-    private var isStopped: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return stopped
-    }
+    private static func acceptLoop(
+        listenFD: Int32,
+        wakeFD: Int32,
+        continuation: AsyncStream<HookEnvelope>.Continuation
+    ) {
+        while true {
+            var fds = [
+                pollfd(fd: listenFD, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: wakeFD, events: Int16(POLLIN), revents: 0),
+            ]
+            let ready = poll(&fds, 2, -1)
+            if ready < 0 { if errno == EINTR { continue } else { return } }
+            if fds[1].revents != 0 { return }
+            guard fds[0].revents & Int16(POLLIN) != 0 else { continue }
 
-    private func acceptLoop(fd: Int32) {
-        while !isStopped {
-            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&pfd, 1, 200)
-            if ready <= 0 { continue }
-            let client = accept(fd, nil, nil)
+            let client = accept(listenFD, nil, nil)
             if client < 0 { continue }
+            _ = fcntl(client, F_SETFD, FD_CLOEXEC)
             UnixSocket.setNonBlocking(client)
-            let continuation = self.continuation
-            handlers.async {
-                defer { close(client) }
-                let data = UnixSocket.readAll(
-                    fd: client,
-                    maxBytes: Self.maxMessageBytes,
-                    deadline: Date().addingTimeInterval(Self.readTimeout)
-                )
-                if let envelope = try? JSONDecoder().decode(HookEnvelope.self, from: data) {
-                    continuation.yield(envelope)
-                }
+            // Lectura en el propio hilo de accept: preserva el orden de llegada.
+            let data = UnixSocket.readAll(
+                fd: client,
+                maxBytes: maxMessageBytes,
+                deadline: Date().addingTimeInterval(readTimeout)
+            )
+            close(client)
+            if let envelope = try? JSONDecoder().decode(HookEnvelope.self, from: data) {
+                continuation.yield(envelope)
             }
         }
     }
 
+    /// Para el bucle, espera a que cierre sus fds, borra el socket y termina el stream.
     public func stop() {
         lock.lock()
         if stopped { lock.unlock(); return }
         stopped = true
         lock.unlock()
-        close(listenFD)
+        var byte: UInt8 = 1
+        _ = write(wakeWriteFD, &byte, 1)
+        loopDone.wait()
+        close(wakeWriteFD)
         unlink(socketPath)
         continuation.finish()
     }

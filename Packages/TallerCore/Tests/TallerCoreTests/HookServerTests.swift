@@ -38,7 +38,7 @@ import Testing
 
     private struct HookResult { let status: Int32; let stdout: Data; let elapsed: TimeInterval }
 
-    private func runHook(_ args: [String], env: [String: String], stdin: String?) throws -> HookResult {
+    private func runHook(_ args: [String], env: [String: String], stdin: String?, closeStdin: Bool = true) throws -> HookResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: Self.hookBinary)
         process.arguments = args
@@ -50,9 +50,10 @@ import Testing
         let start = Date()
         try process.run()
         if let stdin { inPipe.fileHandleForWriting.write(Data(stdin.utf8)) }
-        try? inPipe.fileHandleForWriting.close()
+        if closeStdin { try? inPipe.fileHandleForWriting.close() }
         let out = outPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        try? inPipe.fileHandleForWriting.close()
         return HookResult(status: process.terminationStatus, stdout: out, elapsed: Date().timeIntervalSince(start))
     }
 
@@ -134,5 +135,106 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: path))
         server.stop()
         #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
+    // MARK: - Presupuesto de tiempo con stdin abierto
+
+    @Test func stdinAbiertoSinServidorSaleCeroRapido() throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let result = try runHook(["Stop"],
+                                 env: ["TALLER_SESSION_ID": UUID().uuidString, "TALLER_SOCKET": dir + "/no.sock"],
+                                 stdin: nil, closeStdin: false)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.elapsed < 1)
+    }
+
+    @Test func stdinAbiertoConServidorSaleCeroRapido() async throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/s.sock"
+        let server = try HookServer(socketPath: path)
+        defer { server.stop() }
+        let id = UUID()
+        let result = try runHook(["Stop"],
+                                 env: ["TALLER_SESSION_ID": id.uuidString, "TALLER_SOCKET": path],
+                                 stdin: nil, closeStdin: false)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.elapsed < 1)
+        // El servidor no se queda colgado: sigue entregando.
+        let envelope = await firstEnvelope(server)
+        #expect(envelope?.tallerSessionID == id)
+    }
+
+    // MARK: - Entradas inválidas
+
+    @Test func socketHuerfanoSaleCero() throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/orphan.sock"
+        let fd = try UnixSocket.listen(path: path)
+        close(fd) // el fichero queda, pero nadie escucha
+        #expect(FileManager.default.fileExists(atPath: path))
+        let result = try runHook(["Stop"],
+                                 env: ["TALLER_SESSION_ID": UUID().uuidString, "TALLER_SOCKET": path],
+                                 stdin: "{}")
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.elapsed < 1)
+    }
+
+    @Test func uuidInvalidoNoEnvia() async throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/s.sock"
+        let server = try HookServer(socketPath: path)
+        defer { server.stop() }
+        let result = try runHook(["Stop"],
+                                 env: ["TALLER_SESSION_ID": "no-es-uuid", "TALLER_SOCKET": path],
+                                 stdin: "{}")
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(await firstEnvelope(server, timeout: 0.5) == nil)
+    }
+
+    @Test func sinEventoNoEnvia() async throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/s.sock"
+        let server = try HookServer(socketPath: path)
+        defer { server.stop() }
+        let result = try runHook([],
+                                 env: ["TALLER_SESSION_ID": UUID().uuidString, "TALLER_SOCKET": path],
+                                 stdin: "{}")
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(await firstEnvelope(server, timeout: 0.5) == nil)
+    }
+
+    // MARK: - Orden
+
+    @Test func envelopesLlegaEnOrden() async throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/s.sock"
+        let server = try HookServer(socketPath: path)
+        let id = UUID()
+        let events = (0..<30).map { "E\($0)" }
+        for event in events {
+            let message = try JSONEncoder().encode(HookEnvelope(tallerSessionID: id, event: event, payload: Data()))
+            let fd = try #require(UnixSocket.connect(path: path, timeoutMs: 500))
+            #expect(UnixSocket.writeAll(fd: fd, data: message, deadline: Date().addingTimeInterval(1)))
+            shutdown(fd, SHUT_WR)
+            close(fd)
+        }
+        var received: [String] = []
+        for await e in server.envelopes {
+            received.append(e.event)
+            if received.count == events.count { break }
+        }
+        server.stop()
+        #expect(received == events)
     }
 }
