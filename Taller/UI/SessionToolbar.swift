@@ -5,6 +5,7 @@ import TallerCore
 struct SessionToolbar: View {
     let session: SessionModel
     let isSplit: Bool
+    let sessionCount: Int
     let actions: AppActions
 
     var body: some View {
@@ -24,7 +25,10 @@ struct SessionToolbar: View {
             Spacer(minLength: 0)
 
             HStack(spacing: 6) {
-                iconButton("rectangle.split.2x1", label: "Dividir pantalla", help: "Dividir pantalla ⌘D",
+                // Siempre habilitado; con una sola sesión la ayuda lo explica y no hace nada.
+                iconButton("rectangle.split.2x1",
+                           label: SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessionCount) ?? "Dividir pantalla",
+                           help: SessionText.splitButtonHelp(isSplit: isSplit, sessionCount: sessionCount),
                            isOn: isSplit, action: actions.toggleSplit)
                 if session.xcodeProject != nil {
                     iconButton("chevron.left.forwardslash.chevron.right", label: "Abrir en Xcode", help: "Abrir en Xcode") {

@@ -12,6 +12,10 @@ final class AppModel {
     private(set) var selectedID: UUID?
     private(set) var isSplit = false
     private(set) var secondaryID: UUID?
+    /// `false` si el canal local de hooks no se pudo abrir o se cerró: sin estado en vivo.
+    private(set) var liveStatusAvailable = true
+    /// Motivo técnico cuando `liveStatusAvailable` es `false`.
+    private(set) var liveStatusIssue: String?
 
     /// Sesiones en "esperando tu respuesta", en el orden de la lista.
     var attention: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.attention }
@@ -60,7 +64,10 @@ final class AppModel {
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
         let resume = UserDefaults.standard.object(forKey: AppModel.resumeKey) as? Bool ?? true
         sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
-        notifier.onOpenSession = { [weak self] id in self?.select(id) }
+        notifier.onOpenSession = { [weak self] id in
+            AppDelegate.showMainWindow()
+            self?.select(id)
+        }
 
         startHookServer()
         startLoops()
@@ -150,6 +157,17 @@ final class AppModel {
         save()
     }
 
+    /// Arrastrar en la barra lateral: `moving` ocupa el sitio de `target` en la lista completa.
+    func move(_ moving: UUID, onto target: UUID) {
+        guard let m = SessionLayout.moveOffsets(moving: moving, onto: target, order: order) else { return }
+        move(fromOffsets: m.fromOffsets, toOffset: m.toOffset)
+    }
+
+    /// Título de la acción de dividir; `nil` si no hay con qué dividir.
+    var splitActionTitle: String? {
+        SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessions.count)
+    }
+
     func shortcutNumber(for id: UUID) -> Int? { registry.shortcutNumber(for: id) }
 
     /// Lanza la terminal de la sesión si aún no está lanzada. Si la carpeta ya no existe no
@@ -207,7 +225,8 @@ final class AppModel {
         guard let s = session(id), s.status == .claudeExited, !s.shellExited,
               let terminal = s.terminal,
               let record = registry.records.first(where: { $0.id == id }) else { return }
-        terminal.send(text: LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
+        // Ctrl-U borra lo que hubiera a medio escribir en la línea antes de la orden.
+        terminal.send(text: "\u{15}" + LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
     }
 
     /// Alguna sesión está trabajando o esperando respuesta.
@@ -247,7 +266,10 @@ final class AppModel {
 
     private func startHookServer() {
         do {
-            let server = try HookServer(socketPath: socketURL.path)
+            let server = try HookServer(socketPath: socketURL.path) { [weak self] reason in
+                // Llega desde el hilo del bucle de accept.
+                Task { @MainActor in self?.liveStatusLost(reason) }
+            }
             hookServer = server
             let stream = server.envelopes
             loops.append(Task { [weak self] in
@@ -259,7 +281,13 @@ final class AppModel {
         } catch {
             // Sin servidor la app sigue funcionando, sin estado en vivo.
             Self.log.error("No se pudo arrancar HookServer: \(String(describing: error), privacy: .public)")
+            liveStatusLost(String(describing: error))
         }
+    }
+
+    private func liveStatusLost(_ reason: String) {
+        liveStatusAvailable = false
+        liveStatusIssue = reason
     }
 
     private func handle(_ envelope: HookEnvelope) {
@@ -344,7 +372,11 @@ final class AppModel {
     // MARK: Git
 
     private func refreshGit(_ id: UUID) {
-        guard let s = session(id), !s.gitRefreshInFlight else { return }
+        guard let s = session(id) else { return }
+        if s.gitRefreshInFlight {
+            s.gitRefreshPending = true
+            return
+        }
         s.gitRefreshInFlight = true
         let url = URL(fileURLWithPath: s.record.path)
         Task { [weak s] in
@@ -352,6 +384,9 @@ final class AppModel {
             let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
             guard let s else { return }
             s.gitRefreshInFlight = false
+            let repeatRefresh = s.gitRefreshPending
+            s.gitRefreshPending = false
+            defer { if repeatRefresh { self.refreshGit(id) } }
             // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }

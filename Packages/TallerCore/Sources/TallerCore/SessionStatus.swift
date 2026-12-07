@@ -26,8 +26,11 @@ public enum SessionStatus: Equatable, Sendable {
             return working(activity: activity, now: now)
 
         case .postToolUse:
-            if case .working = self { return self }
-            return working(activity: Self.thinking, now: now)
+            // Un PostToolUse tardío (tras Stop o con Claude cerrado) no reactiva la sesión.
+            switch self {
+            case .idle, .notStarted, .claudeExited, .working: return self
+            case .waiting: return working(activity: Self.thinking, now: now)
+            }
 
         case .notification(let message, let isIdleReminder):
             if isIdleReminder { return self }

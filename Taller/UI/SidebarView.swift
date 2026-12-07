@@ -1,9 +1,16 @@
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Barra lateral: buscador ⌘K, grupo de atención, sesiones y pie con "Nueva sesión".
 struct SidebarView: View {
     let model: AppModel
     let actions: AppActions
+
+    /// Fila sobre la que se está arrastrando otra sesión.
+    @State private var dropTarget: UUID?
+    /// Fila que se está arrastrando (la última que empezó un arrastre).
+    @State private var dragging: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,11 +26,14 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     let attention = model.attention
                     if !attention.isEmpty {
-                        group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle, sessions: attention)
+                        group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle,
+                              sessions: attention, reorderable: false)
                     }
                     let others = model.others
                     if !others.isEmpty {
-                        group(title: "Sesiones", count: nil, titleColor: Theme.secondaryText, sessions: others)
+                        // Solo se reordena aquí; el orden de fondo (y los atajos) es el de la lista completa.
+                        group(title: "Sesiones", count: nil, titleColor: Theme.secondaryText,
+                              sessions: others, reorderable: true)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -32,6 +42,9 @@ struct SidebarView: View {
             }
             .scrollIndicators(.never)
 
+            if !model.liveStatusAvailable {
+                liveStatusWarning
+            }
             footer
         }
         .background(Theme.sidebar)
@@ -58,7 +71,7 @@ struct SidebarView: View {
         .help("Ir a sesión ⌘K")
     }
 
-    private func group(title: String, count: Int?, titleColor: Color, sessions: [SessionModel]) -> some View {
+    private func group(title: String, count: Int?, titleColor: Color, sessions: [SessionModel], reorderable: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(title)
@@ -76,14 +89,81 @@ struct SidebarView: View {
             .accessibilityAddTraits(.isHeader)
 
             ForEach(sessions) { session in
-                SessionRow(
+                let row = SessionRow(
                     session: session,
                     shortcut: model.shortcutNumber(for: session.id),
                     isSelected: session.id == model.selectedID,
+                    isSecondary: session.id == model.secondary?.id,
+                    isDropTarget: dropTarget == session.id,
                     actions: actions
                 )
+                if reorderable {
+                    reorderableRow(row, session: session)
+                } else {
+                    row
+                }
             }
         }
+    }
+
+    /// Arrastrar una fila de "Sesiones" sobre otra la coloca en su sitio. Se arrastra un tipo
+    /// propio de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
+    private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
+        row
+            .draggable(beginDrag(session)) {
+                Text(session.displayName)
+                    .font(Theme.chrome(13, .medium))
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .dropDestination(for: SessionRowDrag.self) { items, _ in
+                dropTarget = nil
+                dragging = nil
+                guard let id = items.first?.id, id != session.id,
+                      model.others.contains(where: { $0.id == id }) else { return false }
+                model.move(id, onto: session.id)
+                return true
+            } isTargeted: { targeted in
+                // La fila arrastrada no se resalta como destino de sí misma.
+                if targeted && session.id != dragging {
+                    dropTarget = session.id
+                } else if dropTarget == session.id {
+                    dropTarget = nil
+                }
+            }
+    }
+
+    /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.
+    private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
+        dragging = session.id
+        return SessionRowDrag(id: session.id)
+    }
+
+    /// El canal local de hooks no se pudo abrir (o se cerró): las terminales funcionan, pero
+    /// los estados no se actualizan solos.
+    private var liveStatusWarning: some View {
+        let message = "Sin estado en vivo: no se pudo abrir el canal local."
+        let reason = model.liveStatusIssue.map { "Motivo: \($0)" } ?? "Motivo desconocido."
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 12, weight: .medium))
+                .accessibilityHidden(true)
+            Text(message)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(Theme.chrome(12))
+        .foregroundStyle(Theme.attentionTitle)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+        .help("\(message) Las terminales funcionan, pero el estado de las sesiones no se actualiza. \(reason)")
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(reason)
     }
 
     private var footer: some View {
@@ -126,6 +206,20 @@ struct SidebarView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.border).frame(height: 1)
         }
+    }
+}
+
+extension UTType {
+    /// Tipo privado de la app para arrastrar filas de la barra lateral (declarado en Info.plist).
+    static let tallerSessionRow = UTType(exportedAs: "local.taller.session-row")
+}
+
+/// Contenido de un arrastre de fila: solo el id de la sesión, en un tipo que nadie más acepta.
+struct SessionRowDrag: Codable, Transferable {
+    let id: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .tallerSessionRow)
     }
 }
 

@@ -21,6 +21,8 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         isSplit = try c.decodeIfPresent(Bool.self, forKey: .isSplit) ?? false
     }
 
+    /// Ruta tal como la eligió el usuario, limpia: tilde expandida, sin `.` ni `..` y sin
+    /// barra final. No resuelve symlinks: es la que se guarda y se muestra.
     static func normalize(_ path: String) -> String {
         var p = path
         if p == "~" || p.hasPrefix("~/") {
@@ -31,10 +33,39 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         return p
     }
 
+    /// Forma con los symlinks resueltos, solo para comparar si dos rutas son la misma carpeta.
+    static func resolved(_ path: String) -> String {
+        var p = URL(fileURLWithPath: normalize(path)).resolvingSymlinksInPath().path
+        while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
+        return p
+    }
+
+    /// `true` solo si se sabe que el volumen distingue mayúsculas; ante la duda, `false`.
+    /// Si la ruta no existe, consulta el ancestro existente más cercano.
+    static func volumeIsCaseSensitive(at path: String) -> Bool {
+        var url = URL(fileURLWithPath: path)
+        while !FileManager.default.fileExists(atPath: url.path), url.path != "/" {
+            url.deleteLastPathComponent()
+        }
+        let values = try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        return values?.volumeSupportsCaseSensitiveNames ?? false
+    }
+
+    private static func samePath(_ a: String, _ b: String, caseSensitive: Bool) -> Bool {
+        caseSensitive ? a == b : a.lowercased() == b.lowercased()
+    }
+
+    /// Guarda la ruta normalizada sin resolver symlinks (conserva el nombre que eligió el
+    /// usuario), pero detecta duplicados comparando las formas resueltas de las dos rutas,
+    /// también las de registros cargados de disco.
     @discardableResult
     public mutating func add(path: String) -> (record: SessionRecord, isNew: Bool) {
         let normalized = Self.normalize(path)
-        if let existing = records.first(where: { $0.path == normalized }) {
+        let target = Self.resolved(normalized)
+        let caseSensitive = Self.volumeIsCaseSensitive(at: target)
+        if let existing = records.first(where: {
+            Self.samePath(Self.resolved($0.path), target, caseSensitive: caseSensitive)
+        }) {
             return (existing, false)
         }
         let record = SessionRecord(path: normalized)

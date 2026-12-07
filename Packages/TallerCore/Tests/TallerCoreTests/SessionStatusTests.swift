@@ -33,6 +33,13 @@ import Testing
         #expect(s == .working(since: now, activity: "Pensando"))
     }
 
+    @Test func latePostToolUseDoesNotChangeState() {
+        let idle = SessionStatus.idle(since: t0)
+        #expect(idle.reduce(.postToolUse, now: now) == idle)
+        #expect(SessionStatus.notStarted.reduce(.postToolUse, now: now) == .notStarted)
+        #expect(SessionStatus.claudeExited.reduce(.postToolUse, now: now) == .claudeExited)
+    }
+
     @Test func waitingStopIdle() {
         #expect(SessionStatus.waiting(message: "m").reduce(.stop, now: now) == .idle(since: now))
     }

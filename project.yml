@@ -57,3 +57,12 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+    # Se fusiona con el Info.plist generado (GENERATE_INFOPLIST_FILE). Declara el tipo
+    # privado con el que se arrastran las filas de la barra lateral.
+    info:
+      path: Taller/Info.plist
+      properties:
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: local.taller.session-row
+            UTTypeDescription: Sesión de Taller
+            UTTypeConformsTo: [public.data]

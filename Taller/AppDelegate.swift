@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             instanceLock = lock
             return
         }
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Taller ya está abierto"
@@ -42,5 +42,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Self.model?.prepareForTermination()
+    }
+
+    // MARK: Cerrar y reabrir la ventana
+
+    /// `openWindow(id: "main")` de SwiftUI; lo fija `RootView` al aparecer. Con la escena
+    /// `Window` trae la ventana al frente o la vuelve a crear si se cerró. Las terminales no
+    /// se recrean: viven en `AppModel` y la vista nueva vuelve a colgar las mismas.
+    static var openMainWindow: (() -> Void)?
+
+    /// Muestra la ventana principal (Dock, notificación) y activa la app.
+    static func showMainWindow() {
+        if let openMainWindow {
+            openMainWindow()
+        } else {
+            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        }
+        NSApp.activate()
+    }
+
+    /// Una escena `Window` única hace que SwiftUI salga al cerrarla. Aquí no: las sesiones
+    /// siguen vivas y la ventana se reabre desde el Dock o desde el menú Ventana > Taller.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    /// Clic en el icono del Dock sin ventanas visibles: vuelve a mostrar la ventana.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !flag else { return true }
+        Self.showMainWindow()
+        return false
     }
 }

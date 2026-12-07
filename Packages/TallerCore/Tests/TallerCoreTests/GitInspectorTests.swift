@@ -4,6 +4,21 @@ import Testing
 
 @Suite("GitInspector")
 struct GitInspectorTests {
+    @Test func entornoQuitaVariablesGitHeredadas() {
+        let base = [
+            "GIT_DIR": "/x", "GIT_WORK_TREE": "/y", "GIT_INDEX_FILE": "/z",
+            "GIT_CEILING_DIRECTORIES": "/c", "HOME": "/h",
+        ]
+        let env = GitInspector.makeEnvironment(from: base)
+        #expect(env["GIT_DIR"] == nil)
+        #expect(env["GIT_WORK_TREE"] == nil)
+        #expect(env["GIT_INDEX_FILE"] == nil)
+        #expect(env["GIT_CEILING_DIRECTORIES"] == nil)
+        #expect(env["HOME"] == "/h")
+        #expect(env["GIT_OPTIONAL_LOCKS"] == "0")
+        #expect(env["LC_ALL"] == "C")
+    }
+
     // MARK: parseShortstat
 
     @Test func parseaTresFicheros() {

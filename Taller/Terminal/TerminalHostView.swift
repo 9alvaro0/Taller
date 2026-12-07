@@ -40,6 +40,8 @@ final class TerminalContainerView: NSView {
 
     private weak var hosted: NSView?
     private var wantsFocus = false
+    /// Cuenta las peticiones de foco pendientes; solo se aplica la más reciente.
+    private var focusGeneration = 0
     private var mouseMonitor: Any?
 
     func host(_ view: NSView) {
@@ -68,15 +70,32 @@ final class TerminalContainerView: NSView {
         }
     }
 
-    /// Da el teclado a la terminal si debe tenerlo, o se lo quita si no.
+    /// Da el teclado a la terminal si debe tenerlo, o se lo quita si no. Se llama desde
+    /// `updateNSView`, así que el cambio de first responder va en la siguiente vuelta del
+    /// bucle principal: hacerlo durante la actualización de SwiftUI provoca avisos de
+    /// "modifying state during view update". Solo se aplica la última petición.
     private func applyFocus() {
-        guard let window, let hosted else { return }
+        focusGeneration &+= 1
+        let generation = focusGeneration
+        let expected = wantsFocus
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.applyFocusNow(generation: generation, expected: expected)
+            }
+        }
+    }
+
+    private func applyFocusNow(generation: Int, expected: Bool) {
+        // Ha llegado otra petición después, o el foco deseado ha cambiado: no hacer nada.
+        guard generation == focusGeneration, wantsFocus == expected else { return }
+        // La vista sigue en la ventana y la terminal colgada sigue dentro de ella.
+        guard let window, let hosted, hosted.superview === self, hosted.window === window else { return }
         let holdsFocus = (window.firstResponder as? NSView).map {
             $0 === hosted || $0.isDescendant(of: hosted)
         } ?? false
-        if wantsFocus && !holdsFocus {
+        if expected && !holdsFocus && !isHidden {
             window.makeFirstResponder(hosted)
-        } else if !wantsFocus && holdsFocus {
+        } else if !expected && holdsFocus {
             window.makeFirstResponder(nil)
         }
     }

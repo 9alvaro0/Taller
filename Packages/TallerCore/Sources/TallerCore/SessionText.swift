@@ -37,6 +37,21 @@ public enum SessionText {
         return "\(seconds / 60):\(s < 10 ? "0" : "")\(s)"
     }
 
+    /// Título de la acción de dividir en ⌘K y en el menú. `nil` con menos de dos
+    /// sesiones (no hay con qué dividir), salvo que ya esté dividida.
+    public static func splitActionTitle(isSplit: Bool, sessionCount: Int) -> String? {
+        if isSplit { return "Quitar pantalla dividida" }
+        return sessionCount > 1 ? "Dividir pantalla" : nil
+    }
+
+    /// Ayuda del botón de dividir de la barra superior (siempre habilitado).
+    public static func splitButtonHelp(isSplit: Bool, sessionCount: Int) -> String {
+        guard let title = splitActionTitle(isSplit: isSplit, sessionCount: sessionCount) else {
+            return "Abre otra sesión para dividir la pantalla"
+        }
+        return "\(title) ⌘D"
+    }
+
     /// `+add −del · N ficheros` (en singular con un fichero).
     public static func diffSummary(added: Int, deleted: Int, files: Int) -> String {
         "+\(added) −\(deleted) · \(files) \(files == 1 ? "fichero" : "ficheros")"

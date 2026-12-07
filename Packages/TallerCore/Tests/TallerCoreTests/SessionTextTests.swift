@@ -51,6 +51,19 @@ import Testing
         #expect(SessionText.diffSummary(added: 65, deleted: 9, files: 3) == "+65 −9 · 3 ficheros")
         #expect(SessionText.diffSummary(added: 1, deleted: 1, files: 1) == "+1 −1 · 1 fichero")
     }
+
+    @Test func accionDeDividirSegunEstado() {
+        #expect(SessionText.splitActionTitle(isSplit: false, sessionCount: 0) == nil)
+        #expect(SessionText.splitActionTitle(isSplit: false, sessionCount: 1) == nil)
+        #expect(SessionText.splitActionTitle(isSplit: false, sessionCount: 2) == "Dividir pantalla")
+        #expect(SessionText.splitActionTitle(isSplit: true, sessionCount: 2) == "Quitar pantalla dividida")
+    }
+
+    @Test func ayudaDelBotonDeDividir() {
+        #expect(SessionText.splitButtonHelp(isSplit: false, sessionCount: 1) == "Abre otra sesión para dividir la pantalla")
+        #expect(SessionText.splitButtonHelp(isSplit: false, sessionCount: 3) == "Dividir pantalla ⌘D")
+        #expect(SessionText.splitButtonHelp(isSplit: true, sessionCount: 2) == "Quitar pantalla dividida ⌘D")
+    }
 }
 
 @Suite struct PaletteSearchTests {

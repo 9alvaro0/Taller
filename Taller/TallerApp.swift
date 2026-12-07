@@ -44,6 +44,9 @@ private struct TallerCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Nueva sesión…", action: actions.newSession)
                 .keyboardShortcut("n")
+            // Cierra la sesión solo con la ventana principal delante; con otra ventana clave
+            // (Ajustes) la cierra a ella. Con la principal oculta nunca cierra una sesión.
+            // Siempre habilitado para que ⌘W siga cerrando Ajustes con la principal cerrada.
             Button("Cerrar sesión", action: actions.closeFocused)
                 .keyboardShortcut("w")
         }
@@ -51,8 +54,9 @@ private struct TallerCommands: Commands {
         CommandMenu("Sesión") {
             Button("Ir a sesión…", action: actions.togglePalette)
                 .keyboardShortcut("k")
-            Button("Dividir pantalla", action: actions.toggleSplit)
+            Button(model.splitActionTitle ?? "Dividir pantalla", action: actions.toggleSplit)
                 .keyboardShortcut("d")
+                .disabled(!actions.window.isVisible || model.splitActionTitle == nil)
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")

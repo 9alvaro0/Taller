@@ -24,6 +24,8 @@ final class SessionModel: Identifiable {
     @ObservationIgnored var launchMode: LaunchMode
     /// Evita refrescos de git solapados.
     @ObservationIgnored var gitRefreshInFlight = false
+    /// Llegó una petición de refresco mientras había otro en curso: se repite al terminar.
+    @ObservationIgnored var gitRefreshPending = false
 
     nonisolated var id: UUID { record.id }
 
