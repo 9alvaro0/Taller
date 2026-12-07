@@ -10,6 +10,17 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         isSplit = false
     }
 
+    enum CodingKeys: String, CodingKey {
+        case records, isSplit
+    }
+
+    /// Tolera ficheros antiguos: `isSplit` que falte vale `false`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        records = try c.decodeIfPresent([SessionRecord].self, forKey: .records) ?? []
+        isSplit = try c.decodeIfPresent(Bool.self, forKey: .isSplit) ?? false
+    }
+
     static func normalize(_ path: String) -> String {
         var p = path
         if p == "~" || p.hasPrefix("~/") {
@@ -54,12 +65,34 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         return i + 1
     }
 
-    /// Registro vacío si el fichero falta o está corrupto.
+    /// Registro vacío si el fichero no existe. Si existe pero no se puede leer o decodificar,
+    /// lo renombra a `<nombre>.corrupt-<ISO8601>` y devuelve un registro vacío: así el
+    /// siguiente `save` no destruye lo que hubiera.
     public static func load(from url: URL) -> SessionRegistry {
-        guard let data = try? Data(contentsOf: url),
-              let reg = try? JSONDecoder().decode(SessionRegistry.self, from: data)
-        else { return SessionRegistry() }
-        return reg
+        guard FileManager.default.fileExists(atPath: url.path) else { return SessionRegistry() }
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(SessionRegistry.self, from: data)
+        } catch {
+            quarantine(url)
+            return SessionRegistry()
+        }
+    }
+
+    private static func quarantine(_ url: URL) {
+        let formatter = ISO8601DateFormatter()
+        // Sin ':' para que el nombre sea cómodo en Finder y en la shell.
+        formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withDashSeparatorInDate]
+        let stamp = formatter.string(from: Date())
+        var target = url.deletingLastPathComponent()
+            .appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
+        var n = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = url.deletingLastPathComponent()
+                .appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)-\(n)")
+            n += 1
+        }
+        try? FileManager.default.moveItem(at: url, to: target)
     }
 
     public func save(to url: URL) throws {

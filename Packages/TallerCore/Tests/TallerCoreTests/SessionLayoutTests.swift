@@ -84,7 +84,7 @@ import Testing
         let statuses: [(UUID, SessionStatus)] = [
             (a, .idle(since: now)),
             (b, .waiting(message: "permiso")),
-            (c, .working(since: now, activity: "Pensando", provisionalUntil: nil)),
+            (c, .working(since: now, activity: "Pensando")),
             (d, .waiting(message: "pregunta")),
         ]
         let (attention, others) = SessionLayout.partition(statuses) { $0.1 }
@@ -95,7 +95,7 @@ import Testing
     // MARK: closeNeedsConfirmation
 
     @Test func cerrarPideConfirmacionSoloTrabajando() {
-        #expect(SessionLayout.closeNeedsConfirmation(.working(since: now, activity: "x", provisionalUntil: nil)))
+        #expect(SessionLayout.closeNeedsConfirmation(.working(since: now, activity: "x")))
         #expect(!SessionLayout.closeNeedsConfirmation(.idle(since: now)))
         #expect(!SessionLayout.closeNeedsConfirmation(.waiting(message: "m")))
         #expect(!SessionLayout.closeNeedsConfirmation(.notStarted))
@@ -122,7 +122,7 @@ import Testing
     @Test func sessionEndCierraClaude() {
         let event = HookEvent.parse(event: "SessionEnd", payload: Data(#"{"reason":"other"}"#.utf8))
         #expect(event == .processExited)
-        let s = SessionStatus.working(since: now, activity: "x", provisionalUntil: nil).reduce(event!, now: now)
+        let s = SessionStatus.working(since: now, activity: "x").reduce(event!, now: now)
         #expect(s == .claudeExited)
     }
 }

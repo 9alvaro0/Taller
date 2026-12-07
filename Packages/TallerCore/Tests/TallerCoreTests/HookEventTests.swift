@@ -79,6 +79,15 @@ import Testing
         #expect(e == .preToolUse(tool: "Bash", activity: "Bash · " + String(repeating: "x", count: 40) + "…"))
     }
 
+    @Test func activityBashColapsaEspaciosYSaltos() {
+        let a = HookEvent.activity(tool: "Bash", input: ["command": "git status \\\n  &&\t ls\n\n  -la  "])
+        #expect(a == "Bash · git status \\ && ls -la")
+        let long = "echo " + String(repeating: "a\n", count: 30)
+        let b = HookEvent.activity(tool: "Bash", input: ["command": long])
+        #expect(b == "Bash · " + String(("echo " + Array(repeating: "a", count: 30).joined(separator: " ")).prefix(40)) + "…")
+        #expect(HookEvent.activity(tool: "Bash", input: ["command": " \n\t "]) == "Bash")
+    }
+
     @Test func envelopeRoundTripAndKeys() throws {
         let id = UUID()
         let env = HookEnvelope(tallerSessionID: id, event: "Stop", payload: Data("{}".utf8))

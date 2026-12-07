@@ -78,15 +78,43 @@ import Testing
         #expect(loaded.isSplit)
     }
 
-    @Test func cargarFicheroCorruptoODesaparecidoDaRegistroVacio() throws {
+    private func makeDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func cargarFicheroInexistenteDaRegistroVacioSinRenombrar() throws {
+        let dir = try makeDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("sessions.json")
         #expect(SessionRegistry.load(from: url).records.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
+    }
+
+    @Test func cargarFicheroCorruptoLoApartaYDaRegistroVacio() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
         try Data("{no json".utf8).write(to: url)
         let loaded = SessionRegistry.load(from: url)
         #expect(loaded.records.isEmpty)
         #expect(!loaded.isSplit)
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(!names.contains("sessions.json"))
+        let corrupt = try #require(names.first { $0.hasPrefix("sessions.json.corrupt-") })
+        #expect(try Data(contentsOf: dir.appendingPathComponent(corrupt)) == Data("{no json".utf8))
+    }
+
+    @Test func cargarJSONAntiguoSinClavesOpcionales() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        let id = UUID()
+        try Data(#"{"records":[{"id":"\#(id.uuidString)","path":"/tmp/a"}]}"#.utf8).write(to: url)
+        let loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records == [SessionRecord(id: id, path: "/tmp/a")])
+        #expect(!loaded.isSplit)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["sessions.json"])
     }
 }

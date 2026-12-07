@@ -57,6 +57,22 @@ struct GitInspectorTests {
         #expect(await GitInspector.inspect(at: dir) == nil)
     }
 
+    @Test func checkDistingueNoRepoDeRepo() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await GitInspector.check(at: dir) == .notRepo)
+        try git(["init"], in: dir)
+        #expect(await GitInspector.check(at: dir) == .repo(GitInfo(branch: "main", files: 0, added: 0, deleted: 0)))
+    }
+
+    @Test func aplicarResultadoConservaSiNoDisponible() {
+        let old = GitInfo(branch: "main", files: 1, added: 2, deleted: 3)
+        let new = GitInfo(branch: "dev", files: 0, added: 0, deleted: 0)
+        #expect(GitInspection.unavailable.applied(to: old) == old)
+        #expect(GitInspection.notRepo.applied(to: old) == nil)
+        #expect(GitInspection.repo(new).applied(to: old) == new)
+    }
+
     @Test func repoSinCommitsDevuelveRamaYCeros() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

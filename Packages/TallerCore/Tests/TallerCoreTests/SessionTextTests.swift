@@ -23,9 +23,9 @@ import Testing
     }
 
     @Test func workingConTiempo() {
-        let s = SessionStatus.working(since: now.addingTimeInterval(-84), activity: "Bash · xcodebuild", provisionalUntil: nil)
+        let s = SessionStatus.working(since: now.addingTimeInterval(-84), activity: "Bash · xcodebuild")
         #expect(SessionText.activity(s, now: now) == "Bash · xcodebuild · 1:24")
-        let t = SessionStatus.working(since: now.addingTimeInterval(-5), activity: "Pensando", provisionalUntil: nil)
+        let t = SessionStatus.working(since: now.addingTimeInterval(-5), activity: "Pensando")
         #expect(SessionText.activity(t, now: now) == "Pensando · 0:05")
     }
 
@@ -42,7 +42,7 @@ import Testing
     @Test func etiquetasDeEstado() {
         #expect(SessionText.stateLabel(.notStarted) == "Sin abrir")
         #expect(SessionText.stateLabel(.idle(since: now)) == "Listo")
-        #expect(SessionText.stateLabel(.working(since: now, activity: "x", provisionalUntil: nil)) == "Trabajando")
+        #expect(SessionText.stateLabel(.working(since: now, activity: "x")) == "Trabajando")
         #expect(SessionText.stateLabel(.waiting(message: "x")) == "Esperando tu respuesta")
         #expect(SessionText.stateLabel(.claudeExited) == "Claude Code cerrado")
     }

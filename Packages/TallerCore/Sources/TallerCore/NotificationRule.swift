@@ -20,9 +20,8 @@ public enum NotificationRule {
             return nil
         case (_, .waiting(let message)):
             return .waiting(message: message)
-        case (.working(_, _, let provisionalUntil), .idle):
-            // Un `working` provisional que caduca no es un final real.
-            return provisionalUntil == nil ? .finished : nil
+        case (.working, .idle):
+            return .finished
         default:
             return nil
         }

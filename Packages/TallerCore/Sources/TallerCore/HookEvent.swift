@@ -66,9 +66,10 @@ public enum HookEvent: Equatable, Sendable {
     public static func activity(tool: String, input: [String: Any]) -> String {
         switch tool {
         case "Bash":
-            guard let command = input["command"] as? String, !command.isEmpty else { return tool }
-            let shown = command.count > 40 ? String(command.prefix(40)) + "…" : command
-            return "Bash · \(shown)"
+            guard let command = input["command"] as? String else { return tool }
+            let (shown, truncated) = collapsedPrefix(command, limit: 40)
+            guard !shown.isEmpty else { return tool }
+            return "Bash · \(shown)" + (truncated ? "…" : "")
         case "Edit", "MultiEdit", "Write":
             guard let name = fileName(input) else { return tool }
             return "Editando \(name)"
@@ -78,6 +79,30 @@ public enum HookEvent: Equatable, Sendable {
         default:
             return tool
         }
+    }
+
+    /// Los primeros `limit` caracteres de `s` con cada racha de espacios y saltos de línea
+    /// reducida a un espacio, sin espacios al principio ni al final. Recorre solo lo justo,
+    /// así que un comando enorme no cuesta más que uno corto.
+    static func collapsedPrefix(_ s: String, limit: Int) -> (text: String, truncated: Bool) {
+        var out = ""
+        var count = 0
+        var pendingSpace = false
+        for c in s {
+            if c.isWhitespace {
+                pendingSpace = count > 0
+                continue
+            }
+            let needed = pendingSpace ? 2 : 1
+            if count + needed > limit {
+                if pendingSpace && count < limit { out.append(" ") }
+                return (out, true)
+            }
+            if pendingSpace { out.append(" "); count += 1; pendingSpace = false }
+            out.append(c)
+            count += 1
+        }
+        return (out, false)
     }
 
     private static func fileName(_ input: [String: Any]) -> String? {

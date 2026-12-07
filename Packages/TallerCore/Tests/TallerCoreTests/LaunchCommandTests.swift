@@ -29,6 +29,21 @@ import Testing
             == #"exec "$SHELL" -l"#)
     }
 
+    @Test func idVacioSeTrataComoNil() {
+        let r = SessionRecord(path: "/tmp/a", claudeSessionID: "", claudeWasRunning: true)
+        #expect(LaunchCommand.make(record: r, mode: .restore, settingsPath: settings)
+            == #"claude --continue --settings '/tmp/s.json'; exec "$SHELL" -l"#)
+    }
+
+    @Test func soloClaudeSinShellFinal() {
+        let conID = SessionRecord(path: "/tmp/a", claudeSessionID: "abc-1", claudeWasRunning: false)
+        #expect(LaunchCommand.claudeOnly(record: conID, settingsPath: settings)
+            == #"claude --resume 'abc-1' --settings '/tmp/s.json'"#)
+        let sinID = SessionRecord(path: "/tmp/a", claudeSessionID: "", claudeWasRunning: false)
+        #expect(LaunchCommand.claudeOnly(record: sinID, settingsPath: settings)
+            == #"claude --continue --settings '/tmp/s.json'"#)
+    }
+
     @Test func entrecomillaRutaConEspaciosYComillas() throws {
         let path = "/tmp/a b/it's.json"
         let r = SessionRecord(path: "/tmp/a")

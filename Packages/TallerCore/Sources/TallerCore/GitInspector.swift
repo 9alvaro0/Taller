@@ -15,6 +15,24 @@ public struct GitInfo: Equatable, Sendable {
     }
 }
 
+/// Resultado de inspeccionar una carpeta con git.
+public enum GitInspection: Equatable, Sendable {
+    case repo(GitInfo)
+    /// git dice que la carpeta no es un repositorio.
+    case notRepo
+    /// git excedió el tiempo o falló a medias: no se sabe nada nuevo.
+    case unavailable
+
+    /// Qué `GitInfo` mostrar tras este resultado: si no hay dato nuevo, se conserva el anterior.
+    public func applied(to previous: GitInfo?) -> GitInfo? {
+        switch self {
+        case .repo(let info): info
+        case .notRepo: nil
+        case .unavailable: previous
+        }
+    }
+}
+
 public enum GitInspector {
     /// Tiempo máximo por invocación de git.
     static let timeout: TimeInterval = 3
@@ -31,14 +49,20 @@ public enum GitInspector {
         return (number(before: "file"), number(before: "insertion"), number(before: "deletion"))
     }
 
-    /// Devuelve la rama y los contadores del repo en `url`, o `nil` si no es un repo
-    /// (o git falla / excede el tiempo). Ejecuta git fuera del pool cooperativo.
-    public static func inspect(at url: URL) async -> GitInfo? {
+    /// Rama y contadores del repo en `url`, distinguiendo "no es repo" de "no se pudo saber"
+    /// (tiempo excedido). Ejecuta git fuera del pool cooperativo.
+    public static func check(at url: URL) async -> GitInspection {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 continuation.resume(returning: inspectSync(at: url))
             }
         }
+    }
+
+    /// Como `check(at:)`, pero `nil` tanto si no es un repo como si git falla o excede el tiempo.
+    public static func inspect(at url: URL) async -> GitInfo? {
+        if case .repo(let info) = await check(at: url) { return info }
+        return nil
     }
 
     // MARK: - Implementación
@@ -49,14 +73,14 @@ public enum GitInspector {
         case timedOut    // se excedió el tiempo
     }
 
-    private static func inspectSync(at url: URL) -> GitInfo? {
+    private static func inspectSync(at url: URL) -> GitInspection {
         let path = url.path
         var branch: String
         var hasCommits = true
 
         switch runGit(["-C", path, "rev-parse", "--abbrev-ref", "HEAD"]) {
         case .timedOut:
-            return nil
+            return .unavailable
         case .ok(let out):
             branch = out
         case .failed:
@@ -65,29 +89,32 @@ public enum GitInspector {
             case .ok(let out) where !out.isEmpty:
                 branch = out
                 hasCommits = false
+            case .timedOut:
+                return .unavailable
             default:
-                return nil
+                return .notRepo
             }
         }
 
         if branch == "HEAD" {
             switch runGit(["-C", path, "rev-parse", "--short", "HEAD"]) {
             case .ok(let sha) where !sha.isEmpty: branch = sha
-            case .timedOut: return nil
+            case .timedOut: return .unavailable
             default: break
             }
         }
 
         guard hasCommits else {
-            return GitInfo(branch: branch, files: 0, added: 0, deleted: 0)
+            return .repo(GitInfo(branch: branch, files: 0, added: 0, deleted: 0))
         }
 
         switch runGit(["-C", path, "diff", "--shortstat", "HEAD"]) {
         case .ok(let out):
             let stat = parseShortstat(out)
-            return GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted)
+            return .repo(GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted))
         case .failed, .timedOut:
-            return nil
+            // Es un repo (HEAD resolvió) pero el diff no salió: no hay dato nuevo.
+            return .unavailable
         }
     }
 

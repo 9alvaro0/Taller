@@ -3,12 +3,11 @@ import Foundation
 public enum SessionStatus: Equatable, Sendable {
     case notStarted
     case idle(since: Date)
-    case working(since: Date, activity: String, provisionalUntil: Date?)
+    case working(since: Date, activity: String)
     case waiting(message: String)
     case claudeExited
 
     static let thinking = "Pensando"
-    static let provisionalInterval: TimeInterval = 5
 
     public func reduce(_ event: HookEvent, now: Date) -> SessionStatus {
         if event == .processExited { return .claudeExited }
@@ -27,9 +26,7 @@ public enum SessionStatus: Equatable, Sendable {
             return working(activity: activity, now: now)
 
         case .postToolUse:
-            if case .working(let since, let activity, _) = self {
-                return .working(since: since, activity: activity, provisionalUntil: nil)
-            }
+            if case .working = self { return self }
             return working(activity: Self.thinking, now: now)
 
         case .notification(let message, let isIdleReminder):
@@ -46,33 +43,22 @@ public enum SessionStatus: Equatable, Sendable {
         }
     }
 
-    /// El usuario pulsa una tecla mientras se espera: se asume que responde.
+    /// El usuario pulsa una tecla mientras se espera: se asume que responde. No caduca: el
+    /// siguiente evento real (`Stop`, otra `Notification`…) lo corrige.
     public func keypress(now: Date) -> SessionStatus {
         guard case .waiting = self else { return self }
-        return .working(
-            since: now,
-            activity: Self.thinking,
-            provisionalUntil: now.addingTimeInterval(Self.provisionalInterval)
-        )
+        return .working(since: now, activity: Self.thinking)
     }
 
-    /// Caduca el estado provisional si no llegó ningún evento real.
-    public func tick(now: Date) -> SessionStatus {
-        if case .working(_, _, let until?) = self, now >= until {
-            return .idle(since: now)
-        }
-        return self
-    }
-
-    /// Pasa a `working` conservando `since` si ya estaba trabajando; borra `provisionalUntil`.
+    /// Pasa a `working` conservando `since` si ya estaba trabajando.
     private func working(activity: String, now: Date) -> SessionStatus {
         switch self {
         case .claudeExited:
             return self
-        case .working(let since, _, _):
-            return .working(since: since, activity: activity, provisionalUntil: nil)
+        case .working(let since, _):
+            return .working(since: since, activity: activity)
         default:
-            return .working(since: now, activity: activity, provisionalUntil: nil)
+            return .working(since: now, activity: activity)
         }
     }
 }

@@ -10,7 +10,7 @@ public enum SessionText {
         case .idle(let since):
             let minutes = Int(max(0, now.timeIntervalSince(since)) / 60)
             return minutes < 1 ? "Lista" : "Terminó hace \(minutes) min"
-        case .working(let since, let activity, _):
+        case .working(let since, let activity):
             return "\(activity) · \(elapsed(from: since, to: now))"
         case .waiting(let message):
             return message

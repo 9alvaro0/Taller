@@ -5,7 +5,7 @@ import Testing
 @Suite struct NotificationRuleTests {
     private let t = Date(timeIntervalSinceReferenceDate: 1_000_000)
     private var idle: SessionStatus { .idle(since: t) }
-    private var working: SessionStatus { .working(since: t, activity: "Pensando", provisionalUntil: nil) }
+    private var working: SessionStatus { .working(since: t, activity: "Pensando") }
     private func rule(_ old: SessionStatus, _ new: SessionStatus, active: Bool = false, visible: Bool = false, enabled: Bool = true) -> NotificationKind? {
         NotificationRule.shouldNotify(old: old, new: new, appIsActive: active, isVisible: visible, enabled: enabled)
     }
@@ -23,9 +23,10 @@ import Testing
         #expect(rule(working, idle) == .finished)
     }
 
-    @Test func provisionalQueCaducaNoAvisa() {
-        let provisional = SessionStatus.working(since: t, activity: "Pensando", provisionalUntil: t)
-        #expect(rule(provisional, idle) == nil)
+    @Test func teclaEnEsperaYLuegoStopAvisaTerminado() {
+        let afterKey = SessionStatus.waiting(message: "m").keypress(now: t)
+        let afterStop = afterKey.reduce(.stop, now: t.addingTimeInterval(30))
+        #expect(rule(afterKey, afterStop) == .finished)
     }
 
     @Test func otrasTransicionesNoAvisan() {
