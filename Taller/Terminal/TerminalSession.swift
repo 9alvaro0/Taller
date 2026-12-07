@@ -21,6 +21,11 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     private let terminalView: TallerTerminalView
     private var started = false
     private var exitNotified = false
+    /// Id de la sesión POSIX de la shell (= su pid), guardado al arrancar. SwiftTerm pone
+    /// `shellPid` a 0 al recoger la shell, pero sus hijos (grupos en segundo plano, servidores
+    /// MCP…) pueden seguir vivos con este sid: hace falta para matarlos tras la salida de la
+    /// shell (relanzar, o ⌘W/⌘Q sobre una sesión con la shell ya terminada).
+    private var sessionID: pid_t = 0
 
     static let backgroundColor = NSColor(srgbRed: 0x0E / 255, green: 0x0F / 255, blue: 0x11 / 255, alpha: 1)
     static let foregroundColor = NSColor(srgbRed: 0xCF / 255, green: 0xD2 / 255, blue: 0xD6 / 255, alpha: 1)
@@ -67,26 +72,54 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
             environment: environment(),
             currentDirectory: record.path
         )
+        // `startProcess` hace el `forkpty` y publica `shellPid` de forma síncrona.
+        if let pid = terminalView.process?.shellPid, pid > 1 {
+            sessionID = pid
+        }
     }
 
-    /// Mata la sesión entera, no solo la shell: `SIGHUP` al grupo de procesos de la shell
-    /// (Claude Code y lo que haya lanzado), luego el `terminate()` de SwiftTerm (`SIGTERM`
-    /// a la shell) y, si a los 2 s queda algo vivo en el grupo, `SIGKILL` al grupo.
+    /// Mata la sesión entera, no solo la shell: `SIGHUP` a todos los procesos de la sesión
+    /// POSIX de la shell, luego el `terminate()` de SwiftTerm (`SIGTERM` a la shell) y, si a
+    /// los 2 s (`killGracePeriod`) queda algo vivo en la sesión, `SIGKILL`. No bloquea: el
+    /// remate va en un temporizador. Para cerrar una sesión (⌘W) o relanzarla.
     ///
     /// SwiftTerm lanza la shell con `forkpty`, que hace `setsid`: la shell es líder de su
-    /// sesión y su pid es también el id del grupo. El pid sale de `LocalProcess.shellPid`.
+    /// sesión y todo lo que se lanza en el PTY comparte `sid == shellPid`. El grupo de
+    /// procesos de la shell NO lo contiene todo: con `-i` zsh activa el control de trabajos
+    /// y Claude Code y sus hijos van en grupos propios, así que se mata por sesión
+    /// (`SessionProcesses`). Lo que haga `setsid()` por su cuenta se escapa.
     func terminate() {
-        let pgid = terminalView.process?.shellPid ?? 0
-        if pgid > 0 {
-            kill(-pgid, SIGHUP)
-        }
-        terminalView.terminate()
-        guard pgid > 0 else { return }
+        guard let sid = beginTermination() else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.killGracePeriod) {
-            if kill(-pgid, 0) == 0 {
-                kill(-pgid, SIGKILL)
+            if !SessionProcesses.pids(inSession: sid).isEmpty {
+                SessionProcesses.signalSession(sid, SIGKILL)
             }
         }
+    }
+
+    /// Margen tras SIGHUP al salir de la app (⌘Q), que no puede esperar a `killGracePeriod`.
+    static let exitGracePeriod: TimeInterval = 0.5
+
+    /// Variante bloqueante de `terminate()` para salir de la app: el proceso termina antes
+    /// de que salte el temporizador de 2 s, así que se manda `SIGHUP` a todas las sesiones
+    /// a la vez, se espera hasta `exitGracePeriod` en total (no por sesión) a que se vacíen
+    /// y se remata con `SIGKILL` lo que quede, todo antes de volver.
+    static func terminateAllAndWait(_ sessions: [TerminalSession]) {
+        let sids = sessions.compactMap { $0.beginTermination() }
+        SessionProcesses.killSurvivors(inSessions: sids, timeout: exitGracePeriod)
+    }
+
+    /// `SIGHUP` a la sesión y `terminate()` de SwiftTerm. Devuelve el id de sesión guardado en
+    /// `start()` (válido aunque la shell ya haya salido y `shellPid` sea 0), o `nil` si la
+    /// shell no llegó a arrancar. El filtro `getsid == sid` de `SessionProcesses` acota el
+    /// riesgo de que el pid se haya reutilizado.
+    private func beginTermination() -> pid_t? {
+        let sid = sessionID
+        if sid > 1 {
+            SessionProcesses.signalSession(sid, SIGHUP)
+        }
+        terminalView.terminate()
+        return sid > 1 ? sid : nil
     }
 
     /// Escribe texto en la terminal como si lo tecleara el usuario.
