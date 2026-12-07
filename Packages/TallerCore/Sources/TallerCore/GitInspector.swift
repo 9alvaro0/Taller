@@ -182,6 +182,23 @@ public enum GitInspector {
 
     /// Ejecuta git y devuelve también su stderr (para explicar un fallo).
     static func runGitCapturing(_ arguments: [String], timeout: TimeInterval) -> (result: GitResult, stderr: String) {
+        let (result, stderr) = runGitData(arguments, timeout: timeout)
+        switch result {
+        case .ok(let data):
+            return (.ok(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)), stderr)
+        case .failed: return (.failed, stderr)
+        case .timedOut: return (.timedOut, stderr)
+        }
+    }
+
+    enum GitDataResult {
+        case ok(Data)
+        case failed
+        case timedOut
+    }
+
+    /// Ejecuta git y devuelve su salida tal cual (sin recortar: hace falta para `-z`).
+    static func runGitData(_ arguments: [String], timeout: TimeInterval) -> (result: GitDataResult, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = arguments
@@ -225,7 +242,7 @@ public enum GitInspector {
 
         if flag.value { return (.timedOut, stderr) }
         guard process.terminationStatus == 0 else { return (.failed, stderr) }
-        return (.ok(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)), stderr)
+        return (.ok(data), stderr)
     }
 
     private final class ErrorBuffer: @unchecked Sendable {
