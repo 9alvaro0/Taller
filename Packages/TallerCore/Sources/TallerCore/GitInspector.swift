@@ -6,12 +6,21 @@ public struct GitInfo: Equatable, Sendable {
     public let files: Int
     public let added: Int
     public let deleted: Int
+    /// Commits por subir y por bajar respecto a la rama remota; `nil` sin rama remota.
+    public let ahead: Int?
+    public let behind: Int?
+    /// La carpeta es un worktree enlazado (`git worktree add`), no el repo principal.
+    public let isLinkedWorktree: Bool
 
-    public init(branch: String, files: Int, added: Int, deleted: Int) {
+    public init(branch: String, files: Int, added: Int, deleted: Int,
+                ahead: Int? = nil, behind: Int? = nil, isLinkedWorktree: Bool = false) {
         self.branch = branch
         self.files = files
         self.added = added
         self.deleted = deleted
+        self.ahead = ahead
+        self.behind = behind
+        self.isLinkedWorktree = isLinkedWorktree
     }
 }
 
@@ -49,6 +58,25 @@ public enum GitInspector {
         return (number(before: "file"), number(before: "insertion"), number(before: "deletion"))
     }
 
+    /// Interpreta `git rev-list --left-right --count @{upstream}...HEAD`: "por bajar<tab>por subir".
+    public static func parseAheadBehind(_ s: String) -> (ahead: Int, behind: Int)? {
+        let parts = s.split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return (parts[1], parts[0])
+    }
+
+    /// Interpreta `git rev-parse --git-dir --git-common-dir`: dos rutas distintas indican un
+    /// worktree enlazado. Las relativas se resuelven respecto a la carpeta del repo.
+    public static func isLinkedWorktree(revParseOutput s: String, in path: String) -> Bool {
+        let lines = s.split(whereSeparator: \.isNewline).map(String.init)
+        guard lines.count == 2 else { return false }
+        func absolute(_ p: String) -> String {
+            let url = p.hasPrefix("/") ? URL(fileURLWithPath: p) : URL(fileURLWithPath: path).appendingPathComponent(p)
+            return url.standardizedFileURL.resolvingSymlinksInPath().path
+        }
+        return absolute(lines[0]) != absolute(lines[1])
+    }
+
     /// Rama y contadores del repo en `url`, distinguiendo "no es repo" de "no se pudo saber"
     /// (tiempo excedido). Ejecuta git fuera del pool cooperativo.
     public static func check(at url: URL) async -> GitInspection {
@@ -67,7 +95,7 @@ public enum GitInspector {
 
     // MARK: - Implementación
 
-    private enum GitResult {
+    enum GitResult {
         case ok(String)
         case failed      // código de salida != 0
         case timedOut    // se excedió el tiempo
@@ -104,14 +132,26 @@ public enum GitInspector {
             }
         }
 
+        var linked = false
+        if case .ok(let out) = runGit(["-C", path, "rev-parse", "--git-dir", "--git-common-dir"]) {
+            linked = isLinkedWorktree(revParseOutput: out, in: path)
+        }
+
         guard hasCommits else {
-            return .repo(GitInfo(branch: branch, files: 0, added: 0, deleted: 0))
+            return .repo(GitInfo(branch: branch, files: 0, added: 0, deleted: 0, isLinkedWorktree: linked))
+        }
+
+        // Sin rama remota git falla: se queda en `nil` y no se muestra nada.
+        var counts: (ahead: Int, behind: Int)?
+        if case .ok(let out) = runGit(["-C", path, "rev-list", "--left-right", "--count", "@{upstream}...HEAD"]) {
+            counts = parseAheadBehind(out)
         }
 
         switch runGit(["-C", path, "diff", "--shortstat", "HEAD"]) {
         case .ok(let out):
             let stat = parseShortstat(out)
-            return .repo(GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted))
+            return .repo(GitInfo(branch: branch, files: stat.files, added: stat.added, deleted: stat.deleted,
+                                 ahead: counts?.ahead, behind: counts?.behind, isLinkedWorktree: linked))
         case .failed, .timedOut:
             // Es un repo (HEAD resolvió) pero el diff no salió: no hay dato nuevo.
             return .unavailable
@@ -136,17 +176,31 @@ public enum GitInspector {
         return env
     }
 
-    private static func runGit(_ arguments: [String]) -> GitResult {
+    private static func runGit(_ arguments: [String], timeout: TimeInterval = GitInspector.timeout) -> GitResult {
+        runGitCapturing(arguments, timeout: timeout).result
+    }
+
+    /// Ejecuta git y devuelve también su stderr (para explicar un fallo).
+    static func runGitCapturing(_ arguments: [String], timeout: TimeInterval) -> (result: GitResult, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = arguments
         process.environment = makeEnvironment(from: ProcessInfo.processInfo.environment)
         let pipe = Pipe()
+        let errorPipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errorPipe
         process.standardInput = FileHandle.nullDevice
 
-        do { try process.run() } catch { return .failed }
+        do { try process.run() } catch { return (.failed, error.localizedDescription) }
+
+        // stderr en paralelo: si se llenara su tubería, git se quedaría bloqueado.
+        let errorData = ErrorBuffer()
+        let errorDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            errorData.set(errorPipe.fileHandleForReading.readDataToEndOfFile())
+            errorDone.signal()
+        }
 
         let flag = TimeoutFlag()
         let killer = DispatchWorkItem {
@@ -166,9 +220,18 @@ public enum GitInspector {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         killer.cancel()
+        errorDone.wait()
+        let stderr = String(decoding: errorData.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if flag.value { return .timedOut }
-        guard process.terminationStatus == 0 else { return .failed }
-        return .ok(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        if flag.value { return (.timedOut, stderr) }
+        guard process.terminationStatus == 0 else { return (.failed, stderr) }
+        return (.ok(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)), stderr)
+    }
+
+    private final class ErrorBuffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        func set(_ d: Data) { lock.lock(); data = d; lock.unlock() }
+        var value: Data { lock.lock(); defer { lock.unlock() }; return data }
     }
 }

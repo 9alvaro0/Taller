@@ -75,6 +75,16 @@ enum Theme {
     static let attentionTitle = Color(dark: 0xF2C98A, light: 0x8A5A06)
     static let attentionBadge = Color(dark: 0x3A2E17, light: 0xF5E5C4)
 
+    /// Color del contexto según lo lleno que está (50 / 70 / 85 %).
+    static func context(_ level: ContextGauge.Level) -> Color {
+        switch level {
+        case .normal: tertiaryText
+        case .notice: Color(dark: 0xE8D27A, light: 0x7A6A08)
+        case .warning: Color(dark: 0xF2A65A, light: 0xA65A06)
+        case .critical: deleted
+        }
+    }
+
     // MARK: ⌘K
 
     static let scrim = Color(dark: 0x050608, light: 0x1C1D20).opacity(0.45)

@@ -73,6 +73,21 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         return (record, true)
     }
 
+    /// Añade siempre una sesión nueva, aunque ya haya otra de la misma carpeta.
+    @discardableResult
+    public mutating func addNew(path: String) -> SessionRecord {
+        let record = SessionRecord(path: Self.normalize(path))
+        records.append(record)
+        return record
+    }
+
+    /// Sesiones de esa carpeta (comparando como `add(path:)`), en el orden de la lista.
+    public func records(atPath path: String) -> [SessionRecord] {
+        let target = Self.resolved(path)
+        let caseSensitive = Self.volumeIsCaseSensitive(at: target)
+        return records.filter { Self.samePath(Self.resolved($0.path), target, caseSensitive: caseSensitive) }
+    }
+
     public mutating func remove(id: UUID) {
         records.removeAll { $0.id == id }
     }

@@ -67,6 +67,8 @@ final class AppModel {
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
         let resume = UserDefaults.standard.object(forKey: AppModel.resumeKey) as? Bool ?? true
         sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
+        sharedAtLoad = ProjectFolders.sharedFolderIDs(registry.records)
+        refreshNames()
         notifier.onOpenSession = { [weak self] id in
             AppDelegate.showMainWindow()
             self?.select(id)
@@ -93,14 +95,56 @@ final class AppModel {
 
     // MARK: Acciones
 
-    /// Abre una sesión para la carpeta; si ya existe, solo la selecciona.
-    func openFolder(_ url: URL) {
-        let (record, isNew) = registry.add(path: url.path)
-        if isNew {
-            sessions.append(SessionModel(record: record, launchMode: .fresh))
-            save()
+    /// Abre una sesión nueva en la carpeta, aunque ya haya otra en ella, y la apunta en recientes.
+    /// `remember == false` (worktrees) no la apunta en recientes. Devuelve el id de la sesión.
+    @discardableResult
+    func openFolder(_ url: URL, remember: Bool = true) -> UUID {
+        let record = registry.addNew(path: url.path)
+        sessions.append(SessionModel(record: record, launchMode: .fresh))
+        refreshNames()
+        if remember {
+            // Sin duplicar la misma carpeta escrita de otra forma (symlinks, barra final).
+            let target = ProjectFolders.folderKey(record.path)
+            recentPaths = ProjectFolders.addingRecent(
+                record.path, to: recentPaths.filter { ProjectFolders.folderKey($0) != target })
+            UserDefaults.standard.set(recentPaths, forKey: ProjectFolders.recentsKey)
         }
+        save()
         select(record.id)
+        return record.id
+    }
+
+    /// Últimas carpetas abiertas (más reciente primero), aunque se cerrara su sesión.
+    private(set) var recentPaths: [String] =
+        UserDefaults.standard.stringArray(forKey: ProjectFolders.recentsKey) ?? []
+
+    /// Sesiones abiertas de esa carpeta.
+    func sessionCount(atPath path: String) -> Int {
+        registry.records(atPath: path).count
+    }
+
+    /// Primera sesión abierta de esa carpeta (para crear un worktree desde ella).
+    func firstSession(atPath path: String) -> UUID? {
+        registry.records(atPath: path).first?.id
+    }
+
+    /// Recalcula `· N` en los nombres tras crear, cerrar o mover sesiones.
+    private func refreshNames() {
+        let names = ProjectFolders.displayNames(registry.records)
+        for s in sessions {
+            if let name = names[s.id], s.displayName != name { s.displayName = name }
+        }
+    }
+
+    /// Sesiones que al cargar `sessions.json` compartían carpeta con otra. Se fija al arrancar:
+    /// las ocultas se lanzan tarde, y cerrar una hermana antes no debe darle a esta `--continue`
+    /// (retomaría la conversación de la cerrada).
+    @ObservationIgnored private var sharedAtLoad: Set<UUID> = []
+
+    /// Sin id guardado, `--continue` solo si ninguna otra sesión comparte (ni compartía al
+    /// arrancar) la carpeta.
+    private func allowsContinue(_ record: SessionRecord) -> Bool {
+        !sharedAtLoad.contains(record.id) && registry.records(atPath: record.path).count <= 1
     }
 
     func select(_ id: UUID) {
@@ -138,8 +182,11 @@ final class AppModel {
         s.terminal?.onProcessExit = nil
         s.terminal?.onKeypress = nil
         s.terminal?.terminate()
+        s.auxTerminal?.onProcessExit = nil
+        s.auxTerminal?.terminate()
         sessions.removeAll { $0.id == id }
         registry.remove(id: id)
+        refreshNames()
 
         selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
         if isSplit {
@@ -151,6 +198,7 @@ final class AppModel {
         save()
         launchVisible()
         if let selectedID { refreshGit(selectedID) }
+        updateDockBadge()
     }
 
     /// Reordena la lista (y con ella los atajos ⌘1…⌘9).
@@ -158,6 +206,7 @@ final class AppModel {
         registry.move(fromOffsets: fromOffsets, toOffset: toOffset)
         let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
         sessions = registry.records.compactMap { byID[$0.id] }
+        refreshNames()
         save()
     }
 
@@ -203,7 +252,8 @@ final class AppModel {
         let exists = FileManager.default.fileExists(atPath: record.path, isDirectory: &isDirectory)
         s.folderMissing = !(exists && isDirectory.boolValue)
         guard !s.folderMissing else { return }
-        let command = LaunchCommand.make(record: record, mode: s.launchMode, settingsPath: settingsURL.path)
+        let command = LaunchCommand.make(record: record, mode: s.launchMode, settingsPath: settingsURL.path,
+                                         allowContinue: allowsContinue(record))
         let terminal = TerminalSession(
             record: record,
             command: command,
@@ -251,7 +301,101 @@ final class AppModel {
               let terminal = s.terminal,
               let record = registry.records.first(where: { $0.id == id }) else { return }
         // Ctrl-U borra lo que hubiera a medio escribir en la línea antes de la orden.
-        terminal.send(text: "\u{15}" + LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
+        terminal.send(text: "\u{15}" + LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path,
+                                                                   allowContinue: allowsContinue(record)) + "\r")
+    }
+
+    // MARK: Shell auxiliar (⌘J)
+
+    /// Muestra u oculta la shell auxiliar de la sesión. La primera vez la lanza; al ocultarla
+    /// sigue viva (con su scrollback) hasta que se cierre la sesión o se salga de ella.
+    func toggleAuxShell(_ id: UUID) {
+        guard let s = session(id), !s.folderMissing,
+              let record = registry.records.first(where: { $0.id == id }) else { return }
+        if s.auxVisible {
+            s.auxVisible = false
+            s.auxFocused = false
+            return
+        }
+        if s.auxTerminal == nil {
+            // Sin TALLER_SOCKET ni --settings: lo que se lance aquí no cambia el estado de la sesión.
+            let terminal = TerminalSession(record: record, command: "exec \"${SHELL:-/bin/zsh}\" -l -i", extraEnv: [:])
+            terminal.onProcessExit = { [weak s] in
+                guard let s else { return }
+                s.auxTerminal?.onProcessExit = nil
+                s.auxTerminal = nil
+                s.auxVisible = false
+                s.auxFocused = false
+            }
+            s.auxTerminal = terminal
+            terminal.start()
+        }
+        s.auxVisible = true
+        s.auxFocused = true
+    }
+
+    /// Clic en una de las dos terminales del panel: a cuál va el teclado.
+    func setAuxFocused(_ focused: Bool, id: UUID) {
+        guard let s = session(id) else { return }
+        let value = focused && s.auxVisible
+        if s.auxFocused != value { s.auxFocused = value }
+    }
+
+    // MARK: Prompts rápidos
+
+    /// Escribe el prompt en Claude Code y pulsa ↵. Solo con Claude Code abierto en la terminal.
+    func sendPrompt(_ text: String, to id: UUID) {
+        guard let s = session(id), canSendPrompt(to: s), let terminal = s.terminal else { return }
+        terminal.send(text: QuickPrompts.keystrokes(for: text))
+        setAuxFocused(false, id: id)
+    }
+
+    func canSendPrompt(to s: SessionModel) -> Bool {
+        guard s.terminal != nil, !s.shellExited, !s.folderMissing else { return false }
+        switch s.status {
+        case .notStarted, .claudeExited: return false
+        default: return true
+        }
+    }
+
+    // MARK: Worktrees
+
+    /// Crea un worktree del repo de la sesión y abre una sesión en él. Devuelve el error de git
+    /// para mostrarlo, o `nil` si fue bien.
+    func createWorktree(from id: UUID, branch: String) async -> String? {
+        guard let s = session(id) else { return "La sesión ya no existe." }
+        switch await GitWorktree.create(repoPath: s.record.path, branch: branch) {
+        case .success(let path):
+            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), remember: false)
+            // Los mismos argumentos de Claude Code que el repo de origen.
+            if let args = claudeArguments(for: id) {
+                setClaudeArguments(args, for: newID)
+            }
+            return nil
+        case .failure(let failure):
+            AppLog.error("No se pudo crear el worktree: \(failure.message)", category: "AppModel")
+            return failure.message
+        }
+    }
+
+    /// Cierra la sesión y quita su worktree (git se niega si hay cambios sin commitear: entonces
+    /// la sesión se queda abierta y se devuelve el motivo).
+    func removeWorktree(_ id: UUID) async -> String? {
+        guard let s = session(id), s.git?.isLinkedWorktree == true else { return "No es un worktree." }
+        let path = s.record.path
+        // Primero comprobar que git lo permite sin cerrar nada: `worktree remove` sin --force
+        // falla con cambios sin commitear. Se cierran antes los procesos que lo usan.
+        if let git = s.git, git.files > 0 {
+            return "El worktree tiene cambios sin commitear. Haz commit o descártalos antes de eliminarlo."
+        }
+        close(id)
+        switch await GitWorktree.remove(path: path) {
+        case .success:
+            return nil
+        case .failure(let failure):
+            AppLog.error("No se pudo quitar el worktree: \(failure.message)", category: "AppModel")
+            return failure.message + "\nLa sesión se ha cerrado; la carpeta sigue en \(path)."
+        }
     }
 
     /// Alguna sesión está trabajando o esperando respuesta.
@@ -276,7 +420,7 @@ final class AppModel {
             NotificationCenter.default.removeObserver(defaultsObserver)
             self.defaultsObserver = nil
         }
-        let terminals = sessions.compactMap(\.terminal)
+        let terminals = sessions.compactMap(\.terminal) + sessions.compactMap(\.auxTerminal)
         for terminal in terminals {
             terminal.onProcessExit = nil
             terminal.onKeypress = nil
@@ -378,6 +522,7 @@ final class AppModel {
             appIsActive: NSApp.isActive,
             isVisible: visibleIDs.contains(s.id)
         )
+        updateDockBadge()
     }
 
     // MARK: Temporizadores
@@ -473,10 +618,16 @@ final class AppModel {
         }
         s.usageRefreshInFlight = true
         Task { [weak s] in
-            let updated = await Task.detached(priority: .utility) {
+            let (updated, window) = await Task.detached(priority: .utility) {
                 var r = reader
                 r.update()
-                return r
+                // Solo lectura: la misma ventana con la que Claude Code calcula su statusline.
+                let window = CompactWindow.resolve(
+                    settings: try? Data(contentsOf: CompactWindow.userSettingsURL),
+                    model: r.lastModel,
+                    environment: ProcessInfo.processInfo.environment
+                )
+                return (r, window)
             }.value
             guard let s else { return }
             s.usageRefreshInFlight = false
@@ -488,12 +639,21 @@ final class AppModel {
                 if s.tokenUsage != usage { s.tokenUsage = usage }
                 let context = usage == nil ? nil : updated.last?.context
                 if s.contextTokens != context { s.contextTokens = context }
+                if s.compactWindow != window { s.compactWindow = window }
             }
             if s.usageRefreshPending {
                 s.usageRefreshPending = false
                 self.refreshUsage(id)
             }
         }
+    }
+
+    // MARK: Dock
+
+    /// Número de sesiones que esperan tu respuesta en el icono del Dock (vacío si ninguna).
+    private func updateDockBadge() {
+        let label = SessionText.dockBadge(waitingCount: attention.count)
+        if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
     }
 
     // MARK: Utilidades

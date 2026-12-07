@@ -15,12 +15,21 @@ struct SessionToolbar: View {
                     .font(Theme.chrome(15, .semibold))
                     .lineLimit(1)
                 if let git = session.git {
-                    branchChip(git.branch)
+                    branchChip(git.branch, worktree: git.isLinkedWorktree)
                     diff(git)
+                    let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
+                    if !sync.isEmpty {
+                        Text(sync)
+                            .font(Theme.mono(12))
+                            .foregroundStyle(Theme.accentText)
+                            .lineLimit(1)
+                            .help("Respecto a la rama remota: " + SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
+                            .accessibilityLabel(SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
+                    }
                 }
                 StatusPill(status: session.status)
                 if let usage = session.tokenUsage {
-                    tokensChip(usage, context: session.contextTokens)
+                    tokensChip(usage, gauge: session.contextGauge)
                 }
             }
             .layoutPriority(1)
@@ -49,9 +58,9 @@ struct SessionToolbar: View {
         .frame(height: Theme.toolbarHeight)
     }
 
-    private func branchChip(_ branch: String) -> some View {
+    private func branchChip(_ branch: String, worktree: Bool) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.triangle.branch")
+            Image(systemName: worktree ? "square.on.square.dashed" : "arrow.triangle.branch")
                 .font(.system(size: 11))
             Text(branch)
                 .lineLimit(1)
@@ -63,25 +72,30 @@ struct SessionToolbar: View {
         .frame(height: 24)
         .background(Theme.chipBackground, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+        .help(worktree ? "Worktree en la rama \(branch)" : "Rama \(branch)")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rama \(branch)")
+        .accessibilityLabel(worktree ? "Worktree, rama \(branch)" : "Rama \(branch)")
     }
 
-    /// Tokens de la conversación. La ayuda da el desglose y el contexto actual.
-    private func tokensChip(_ usage: TokenUsage, context: Int?) -> some View {
-        var lines = [
+    /// Contexto ocupado en % (color según 50 / 70 / 85 %). La ayuda da el desglose de tokens.
+    private func tokensChip(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
+        var lines: [String] = []
+        if let gauge {
+            lines.append("Contexto: \(gauge.percent) % (\(SessionText.tokens(gauge.context)) de \(SessionText.tokens(gauge.window))) · \(gauge.level.advice)")
+        }
+        lines += [
             "Tokens de esta conversación: \(SessionText.tokens(usage.total))",
             "Entrada \(SessionText.tokens(usage.input)) · salida \(SessionText.tokens(usage.output))",
             "Caché: leída \(SessionText.tokens(usage.cacheRead)) · escrita \(SessionText.tokens(usage.cacheCreation))",
         ]
-        if let context { lines.append("Contexto actual: \(SessionText.tokens(context))") }
+        let level = gauge?.level ?? .normal
         return HStack(spacing: 5) {
-            Image(systemName: "number")
+            Image(systemName: level >= .warning ? "exclamationmark.triangle.fill" : "gauge.with.dots.needle.50percent")
                 .font(.system(size: 10, weight: .semibold))
-            Text(context.map { "\(SessionText.tokens($0)) ctx" } ?? SessionText.tokens(usage.total))
+            Text(gauge.map { "\($0.percent) % ctx" } ?? SessionText.tokens(usage.total))
         }
-        .font(Theme.mono(12))
-        .foregroundStyle(Theme.tertiaryText)
+        .font(Theme.mono(12, level >= .warning ? .semibold : .regular))
+        .foregroundStyle(Theme.context(level))
         .lineLimit(1)
         .help(lines.joined(separator: "\n"))
         .accessibilityElement(children: .ignore)

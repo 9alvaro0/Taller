@@ -59,6 +59,27 @@ public enum SessionText {
         return "\(title) ⌘D"
     }
 
+    /// Insignia del Dock: cuántas sesiones esperan respuesta; `nil` (sin insignia) si ninguna.
+    public static func dockBadge(waitingCount: Int) -> String? {
+        waitingCount > 0 ? String(waitingCount) : nil
+    }
+
+    /// `↑2 ↓1` respecto a la rama remota; vacío si está al día o no hay remota.
+    public static func aheadBehind(ahead: Int?, behind: Int?) -> String {
+        var parts: [String] = []
+        if let ahead, ahead > 0 { parts.append("↑\(ahead)") }
+        if let behind, behind > 0 { parts.append("↓\(behind)") }
+        return parts.joined(separator: " ")
+    }
+
+    /// Lectura en voz alta de `aheadBehind`.
+    public static func aheadBehindSummary(ahead: Int?, behind: Int?) -> String {
+        var parts: [String] = []
+        if let ahead, ahead > 0 { parts.append("\(ahead) \(ahead == 1 ? "commit" : "commits") por subir") }
+        if let behind, behind > 0 { parts.append("\(behind) \(behind == 1 ? "commit" : "commits") por bajar") }
+        return parts.joined(separator: ", ")
+    }
+
     /// `+add −del · N ficheros` (en singular con un fichero).
     public static func diffSummary(added: Int, deleted: Int, files: Int) -> String {
         "+\(added) −\(deleted) · \(files) \(files == 1 ? "fichero" : "ficheros")"

@@ -42,6 +42,8 @@ public struct TranscriptUsageReader: Sendable {
     public private(set) var total = TokenUsage()
     /// `usage` del último mensaje: su `context` es lo que ocupa ahora la conversación.
     public private(set) var last: TokenUsage?
+    /// Modelo del último mensaje del asistente (`message.model`), p. ej. `claude-opus-5-5`.
+    public private(set) var lastModel: String?
 
     public init(path: String) {
         self.path = path
@@ -75,6 +77,7 @@ public struct TranscriptUsageReader: Sendable {
         data = data[..<lastNewline]
         for line in data.split(separator: UInt8(ascii: "\n")) {
             guard let (id, usage) = Self.parse(Data(line)) else { continue }
+            if let model = Self.model(Data(line)) { lastModel = model }
             if byMessage[id] == nil { order.append(id) }
             byMessage[id] = usage
         }
@@ -84,6 +87,13 @@ public struct TranscriptUsageReader: Sendable {
 
     /// `(message.id, usage)` de una línea de mensaje del asistente; `nil` para el resto, también
     /// para los de subagentes (`isSidechain`): no son la conversación principal ni su contexto.
+    static func model(_ line: Data) -> String? {
+        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              let message = json["message"] as? [String: Any],
+              let model = message["model"] as? String, !model.isEmpty, !model.hasPrefix("<") else { return nil }
+        return model
+    }
+
     static func parse(_ line: Data) -> (String, TokenUsage)? {
         guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
               json["type"] as? String == "assistant",
