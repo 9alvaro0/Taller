@@ -33,7 +33,7 @@
 
 ---
 
-### Tarea 0: comprobar si `--settings` suma hooks o los sustituye
+### Task 0: comprobar si `--settings` suma hooks o los sustituye
 
 El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks globales en `SessionStart`, `PreToolUse` y `PostToolUse`.
 
@@ -45,7 +45,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 3:** anotar en `docs/verificacion-settings.md` el resultado ("se suman" o "se sustituyen"), la versión de `claude --version` y la evidencia observada. Anotar también los campos reales del payload de `Notification` (en especial si existe `notification_type` y qué valores toma), porque la Tarea 2 los usa.
 - [ ] **Paso 4:** hacer commit con el mensaje `docs: verificar --settings y payload de hooks`.
 
-### Tarea 1: esqueleto del proyecto
+### Task 1: esqueleto del proyecto
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Package.swift`, con los productos `TallerCore` (librería) y `taller-hook` (ejecutable), y el target de tests `TallerCoreTests`
@@ -60,7 +60,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 3:** ejecutar `set -o pipefail; xcodebuild -project Taller.xcodeproj -scheme Taller build | tail -5`. Se espera `BUILD SUCCEEDED` y que exista `Taller.app/Contents/Helpers/taller-hook`.
 - [ ] **Paso 4:** hacer commit con el mensaje `chore: esqueleto de Taller con TallerCore y SwiftTerm`.
 
-### Tarea 2: eventos de hook y máquina de estados
+### Task 2: eventos de hook y máquina de estados
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Sources/TallerCore/HookEvent.swift`
@@ -100,7 +100,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** volver a ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): eventos de hook y máquina de estados de sesión`.
 
-### Tarea 3: `taller-hook` y servidor de socket
+### Task 3: `taller-hook` y servidor de socket
 
 **Ficheros:**
 - Modificar: `Packages/TallerCore/Sources/taller-hook/main.swift`
@@ -124,7 +124,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** volver a ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): taller-hook y servidor de socket local`.
 
-### Tarea 4: settings de Claude Code para Taller
+### Task 4: settings de Claude Code para Taller
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Sources/TallerCore/ClaudeSettings.swift`
@@ -145,7 +145,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): settings de hooks para las sesiones`.
 
-### Tarea 4b (solo si la Tarea 0 dio "se sustituyen"): instalador global con consentimiento
+### Task 4b (solo si la Tarea 0 dio "se sustituyen"): instalador global con consentimiento
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Sources/TallerCore/GlobalHookInstaller.swift`
@@ -169,7 +169,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): instalador de hooks global con consentimiento`.
 
-### Tarea 5: información de git
+### Task 5: información de git
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Sources/TallerCore/GitInspector.swift`
@@ -196,7 +196,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): inspector de git`.
 
-### Tarea 6: registro de sesiones, persistencia y comando de arranque
+### Task 6: registro de sesiones, persistencia y comando de arranque
 
 **Ficheros:**
 - Crear: `Packages/TallerCore/Sources/TallerCore/SessionRecord.swift`
@@ -240,7 +240,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 4:** ejecutar los tests. Se espera que pasen.
 - [ ] **Paso 5:** hacer commit con el mensaje `feat(core): registro de sesiones, persistencia y comando de arranque`.
 
-### Tarea 7: terminal embebida con SwiftTerm
+### Task 7: terminal embebida con SwiftTerm
 
 **Ficheros:**
 - Crear: `Taller/Terminal/TerminalSession.swift`
@@ -278,7 +278,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
   - `/exit` deja una shell en el repo.
 - [ ] **Paso 3:** hacer commit con el mensaje `feat(app): terminal embebida con SwiftTerm`.
 
-### Tarea 8: estado de la app y conexión con los hooks
+### Task 8: estado de la app y conexión con los hooks
 
 **Ficheros:**
 - Crear: `Taller/Model/AppModel.swift`
@@ -320,7 +320,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
 - [ ] **Paso 3:** compilar (`BUILD SUCCEEDED`) y comprobar a mano, con dos repos abiertos, que al escribir un prompt en Claude Code el estado pasa a "Trabajando" con la herramienta actual. Al pedir permiso para un comando debe pasar a "Esperando tu respuesta" y al acabar a "Listo".
 - [ ] **Paso 4:** hacer commit con el mensaje `feat(app): modelo de sesiones conectado a los hooks`.
 
-### Tarea 9: interfaz (barra lateral, barra superior, pantalla dividida, ⌘K)
+### Task 9: interfaz (barra lateral, barra superior, pantalla dividida, ⌘K)
 
 **Ficheros:**
 - Crear: `Taller/UI/RootView.swift`
@@ -363,7 +363,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
   - comprobar que Claude Code sigue trabajando en una sesión oculta y que su scrollback se conserva al volver.
 - [ ] **Paso 3:** hacer commit con el mensaje `feat(app): interfaz de sesiones, pantalla dividida y ⌘K`.
 
-### Tarea 10: notificaciones, restauración y ajustes
+### Task 10: notificaciones, restauración y ajustes
 
 **Ficheros:**
 - Crear: `Taller/Model/Notifier.swift`
@@ -386,7 +386,7 @@ El resultado decide si se hace la Tarea 4b (plan B). El usuario ya tiene hooks g
   - una sesión en la que se hizo `/exit` reabre solo la shell.
 - [ ] **Paso 4:** hacer commit con el mensaje `feat(app): notificaciones, restauración y ajustes`.
 
-### Tarea 11: comprobación final
+### Task 11: comprobación final
 
 - [ ] **Paso 1:** `swift test --package-path Packages/TallerCore`: todo en verde.
 - [ ] **Paso 2:** `set -o pipefail; xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Release build | tail -3`: se espera `BUILD SUCCEEDED`.
