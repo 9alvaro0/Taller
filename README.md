@@ -19,6 +19,18 @@ O abrir `Taller.xcodeproj` en Xcode y ejecutar el esquema `Taller`.
 
 Tests de la lógica: `swift test --package-path Packages/TallerCore`.
 
+### Instalar en /Applications
+
+```sh
+scripts/install.sh
+```
+
+Compila en Release y sustituye `/Applications/Taller.app`, o `~/Applications/Taller.app` si tu
+usuario no puede escribir en `/Applications` (no es administrador). Si Taller está abierta, avisa
+y no toca nada; si la compilación falla, la versión instalada se queda como estaba.
+
+Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/checklist-manual.md).
+
 ## Atajos y funciones
 
 | Atajo | Qué hace |

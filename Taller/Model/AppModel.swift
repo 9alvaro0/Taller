@@ -30,19 +30,19 @@ final class AppModel {
 
     static let gitRefreshInterval: Duration = .seconds(10)
 
-    @ObservationIgnored private var registry: SessionRegistry
+    @ObservationIgnored var registry: SessionRegistry
     @ObservationIgnored private let supportURL: URL
     private var sessionsURL: URL { supportURL.appendingPathComponent("sessions.json") }
     private var settingsURL: URL { supportURL.appendingPathComponent("claude-settings.json") }
-    private var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
-    @ObservationIgnored private var hookServer: HookServer?
-    @ObservationIgnored private var loops: [Task<Void, Never>] = []
-    @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private var optionAsMeta = TerminalSession.optionAsMetaEnabled
-    @ObservationIgnored private var fontSize = TerminalSession.fontSize
+    var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
+    @ObservationIgnored var hookServer: HookServer?
+    @ObservationIgnored var loops: [Task<Void, Never>] = []
+    @ObservationIgnored var defaultsObserver: (any NSObjectProtocol)?
+    @ObservationIgnored var optionAsMeta = TerminalSession.optionAsMetaEnabled
+    @ObservationIgnored var fontSize = TerminalSession.fontSize
 
     static let resumeKey = "resumeOnReopen"
-    @ObservationIgnored private let notifier = Notifier()
+    @ObservationIgnored let notifier = Notifier()
 
 
     init(supportURL: URL = AppModel.defaultSupportURL()) {
@@ -305,99 +305,6 @@ final class AppModel {
                                                                    allowContinue: allowsContinue(record)) + "\r")
     }
 
-    // MARK: Shell auxiliar (⌘J)
-
-    /// Muestra u oculta la shell auxiliar de la sesión. La primera vez la lanza; al ocultarla
-    /// sigue viva (con su scrollback) hasta que se cierre la sesión o se salga de ella.
-    func toggleAuxShell(_ id: UUID) {
-        guard let s = session(id), !s.folderMissing,
-              let record = registry.records.first(where: { $0.id == id }) else { return }
-        if s.auxVisible {
-            s.auxVisible = false
-            s.auxFocused = false
-            return
-        }
-        if s.auxTerminal == nil {
-            // Sin TALLER_SOCKET ni --settings: lo que se lance aquí no cambia el estado de la sesión.
-            let terminal = TerminalSession(record: record, command: "exec \"${SHELL:-/bin/zsh}\" -l -i", extraEnv: [:])
-            terminal.onProcessExit = { [weak s] in
-                guard let s else { return }
-                s.auxTerminal?.onProcessExit = nil
-                s.auxTerminal = nil
-                s.auxVisible = false
-                s.auxFocused = false
-            }
-            s.auxTerminal = terminal
-            terminal.start()
-        }
-        s.auxVisible = true
-        s.auxFocused = true
-    }
-
-    /// Clic en una de las dos terminales del panel: a cuál va el teclado.
-    func setAuxFocused(_ focused: Bool, id: UUID) {
-        guard let s = session(id) else { return }
-        let value = focused && s.auxVisible
-        if s.auxFocused != value { s.auxFocused = value }
-    }
-
-    // MARK: Prompts rápidos
-
-    /// Escribe el prompt en Claude Code y pulsa ↵. Solo con Claude Code abierto en la terminal.
-    func sendPrompt(_ text: String, to id: UUID) {
-        guard let s = session(id), canSendPrompt(to: s), let terminal = s.terminal else { return }
-        terminal.send(text: QuickPrompts.keystrokes(for: text))
-        setAuxFocused(false, id: id)
-    }
-
-    func canSendPrompt(to s: SessionModel) -> Bool {
-        guard s.terminal != nil, !s.shellExited, !s.folderMissing else { return false }
-        switch s.status {
-        case .notStarted, .claudeExited: return false
-        default: return true
-        }
-    }
-
-    // MARK: Worktrees
-
-    /// Crea un worktree del repo de la sesión y abre una sesión en él. Devuelve el error de git
-    /// para mostrarlo, o `nil` si fue bien.
-    func createWorktree(from id: UUID, branch: String) async -> String? {
-        guard let s = session(id) else { return "La sesión ya no existe." }
-        switch await GitWorktree.create(repoPath: s.record.path, branch: branch) {
-        case .success(let path):
-            let newID = openFolder(URL(fileURLWithPath: path, isDirectory: true), remember: false)
-            // Los mismos argumentos de Claude Code que el repo de origen.
-            if let args = claudeArguments(for: id) {
-                setClaudeArguments(args, for: newID)
-            }
-            return nil
-        case .failure(let failure):
-            AppLog.error("No se pudo crear el worktree: \(failure.message)", category: "AppModel")
-            return failure.message
-        }
-    }
-
-    /// Cierra la sesión y quita su worktree (git se niega si hay cambios sin commitear: entonces
-    /// la sesión se queda abierta y se devuelve el motivo).
-    func removeWorktree(_ id: UUID) async -> String? {
-        guard let s = session(id), s.git?.isLinkedWorktree == true else { return "No es un worktree." }
-        let path = s.record.path
-        // Primero comprobar que git lo permite sin cerrar nada: `worktree remove` sin --force
-        // falla con cambios sin commitear. Se cierran antes los procesos que lo usan.
-        if let git = s.git, git.files > 0 {
-            return "El worktree tiene cambios sin commitear. Haz commit o descártalos antes de eliminarlo."
-        }
-        close(id)
-        switch await GitWorktree.remove(path: path) {
-        case .success:
-            return nil
-        case .failure(let failure):
-            AppLog.error("No se pudo quitar el worktree: \(failure.message)", category: "AppModel")
-            return failure.message + "\nLa sesión se ha cerrado; la carpeta sigue en \(path)."
-        }
-    }
-
     /// Alguna sesión está trabajando o esperando respuesta.
     var hasActiveSessions: Bool {
         sessions.contains { s in
@@ -433,227 +340,10 @@ final class AppModel {
 
     // MARK: Hooks
 
-    private func startHookServer() {
-        do {
-            let server = try HookServer(socketPath: socketURL.path) { [weak self] reason in
-                // Llega desde el hilo del bucle de accept.
-                Task { @MainActor in self?.liveStatusLost(reason) }
-            }
-            hookServer = server
-            let stream = server.envelopes
-            loops.append(Task { [weak self] in
-                for await envelope in stream {
-                    guard let self else { return }
-                    self.handle(envelope)
-                }
-            })
-        } catch {
-            // Sin servidor la app sigue funcionando, sin estado en vivo.
-            liveStatusLost("No se pudo arrancar HookServer: \(String(describing: error))")
-        }
-    }
-
-    private func liveStatusLost(_ reason: String) {
+    func liveStatusLost(_ reason: String) {
         AppLog.error("Sin estado en vivo: \(reason)", category: "AppModel")
         liveStatusAvailable = false
         liveStatusIssue = reason
-    }
-
-    private func handle(_ envelope: HookEnvelope) {
-        // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
-        guard let s = session(envelope.tallerSessionID),
-              let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
-        let id = s.id
-        setStatus(s, s.status.reduce(event, now: Date()))
-        if let path = TranscriptUsageReader.transcriptPath(fromHookPayload: envelope.payload),
-           s.usageReader?.path != path {
-            // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.
-            s.usageReader = TranscriptUsageReader(path: path)
-            s.tokenUsage = nil
-            s.contextTokens = nil
-        }
-
-        switch event {
-        case .sessionStart(let claudeSessionID):
-            registry.update(id: id) { record in
-                if let claudeSessionID { record.claudeSessionID = claudeSessionID }
-                record.claudeWasRunning = true
-            }
-            save()
-            refreshUsage(id)
-        case .processExited:
-            setClaudeWasRunning(false, id: id)
-        case .postToolUse:
-            refreshGit(id)
-        case .stop:
-            refreshGit(id)
-            refreshUsage(id)
-        default:
-            break
-        }
-    }
-
-    /// La shell de la terminal ha terminado.
-    private func claudeExited(_ id: UUID) {
-        guard let s = session(id) else { return }
-        s.shellExited = true
-        setStatus(s, s.status.reduce(.processExited, now: Date()))
-        setClaudeWasRunning(false, id: id)
-    }
-
-    private func setClaudeWasRunning(_ value: Bool, id: UUID) {
-        guard registry.records.first(where: { $0.id == id })?.claudeWasRunning != value else { return }
-        registry.update(id: id) { $0.claudeWasRunning = value }
-        save()
-    }
-
-    /// Único punto donde cambia el estado por eventos: compara antes y después para avisar.
-    private func setStatus(_ s: SessionModel, _ new: SessionStatus) {
-        let old = s.status
-        guard old != new else { return }
-        s.status = new
-        switch (old, new) {
-        case (.waiting, .waiting): break
-        case (_, .waiting): s.waitingSince = Date()
-        default: s.waitingSince = nil
-        }
-        notifier.notifyIfNeeded(
-            session: s, old: old, new: new,
-            appIsActive: NSApp.isActive,
-            isVisible: visibleIDs.contains(s.id)
-        )
-        updateDockBadge()
-    }
-
-    // MARK: Temporizadores
-
-    private func startLoops() {
-        loops.append(Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: AppModel.gitRefreshInterval)
-                guard let self else { return }
-                self.visibleIDs.forEach { self.refreshGit($0) }
-            }
-        })
-    }
-
-    // MARK: Ajustes
-
-    /// Aplica "Usar ⌥ como Meta" a todas las terminales vivas en cuanto cambia.
-    private func observeSettings() {
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyTerminalSettings() }
-        }
-    }
-
-    /// "Usar ⌥ como Meta" y el tamaño de letra, en todas las terminales vivas, y la apariencia
-    /// (las terminales la siguen solas al cambiar la de la ventana).
-    private func applyTerminalSettings() {
-        Theme.applyAppearance()
-        let on = TerminalSession.optionAsMetaEnabled
-        if on != optionAsMeta {
-            optionAsMeta = on
-            sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
-        }
-        let size = TerminalSession.fontSize
-        if size != fontSize {
-            fontSize = size
-            sessions.forEach { $0.terminal?.setFontSize(size) }
-        }
-    }
-
-    // MARK: Tamaño de letra
-
-    /// ⌘+ y ⌘−: al siguiente punto entero por arriba o por abajo (13,5 → 14 o 13), dentro de
-    /// `TerminalSession.fontSizeRange`.
-    func adjustFontSize(by delta: CGFloat) {
-        let range = TerminalSession.fontSizeRange
-        let current = TerminalSession.fontSize
-        let stepped = delta > 0 ? current.rounded(.down) + delta : current.rounded(.up) + delta
-        let new = min(max(stepped, range.lowerBound), range.upperBound)
-        UserDefaults.standard.set(Double(new), forKey: TerminalSession.fontSizeKey)
-    }
-
-    /// ⌘0: tamaño por defecto.
-    func resetFontSize() {
-        UserDefaults.standard.removeObject(forKey: TerminalSession.fontSizeKey)
-    }
-
-    // MARK: Git
-
-    private func refreshGit(_ id: UUID) {
-        guard let s = session(id) else { return }
-        if s.gitRefreshInFlight {
-            s.gitRefreshPending = true
-            return
-        }
-        s.gitRefreshInFlight = true
-        let url = URL(fileURLWithPath: s.record.path)
-        Task { [weak s] in
-            let result = await GitInspector.check(at: url)
-            let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
-            guard let s else { return }
-            s.gitRefreshInFlight = false
-            let repeatRefresh = s.gitRefreshPending
-            s.gitRefreshPending = false
-            defer { if repeatRefresh { self.refreshGit(id) } }
-            // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
-            let info = result.applied(to: s.git)
-            if s.git != info { s.git = info }
-            if s.xcodeProject != project { s.xcodeProject = project }
-        }
-    }
-
-    // MARK: Tokens
-
-    /// Lee lo nuevo del transcript fuera del hilo principal. Sin solapes: si llega otra
-    /// petición mientras hay una en curso, se repite al terminar.
-    private func refreshUsage(_ id: UUID) {
-        guard let s = session(id), let reader = s.usageReader else { return }
-        if s.usageRefreshInFlight {
-            s.usageRefreshPending = true
-            return
-        }
-        s.usageRefreshInFlight = true
-        Task { [weak s] in
-            let (updated, window) = await Task.detached(priority: .utility) {
-                var r = reader
-                r.update()
-                // Solo lectura: la misma ventana con la que Claude Code calcula su statusline.
-                let window = CompactWindow.resolve(
-                    settings: try? Data(contentsOf: CompactWindow.userSettingsURL),
-                    model: r.lastModel,
-                    environment: ProcessInfo.processInfo.environment
-                )
-                return (r, window)
-            }.value
-            guard let s else { return }
-            s.usageRefreshInFlight = false
-            // Si entretanto cambió la conversación, este resultado ya no vale.
-            if s.usageReader?.path == updated.path {
-                s.usageReader = updated
-                // Sin mensajes (o el fichero se reescribió y está vacío): el chip desaparece.
-                let usage = updated.total.total > 0 ? updated.total : nil
-                if s.tokenUsage != usage { s.tokenUsage = usage }
-                let context = usage == nil ? nil : updated.last?.context
-                if s.contextTokens != context { s.contextTokens = context }
-                if s.compactWindow != window { s.compactWindow = window }
-            }
-            if s.usageRefreshPending {
-                s.usageRefreshPending = false
-                self.refreshUsage(id)
-            }
-        }
-    }
-
-    // MARK: Dock
-
-    /// Número de sesiones que esperan tu respuesta en el icono del Dock (vacío si ninguna).
-    private func updateDockBadge() {
-        let label = SessionText.dockBadge(waitingCount: attention.count)
-        if NSApp.dockTile.badgeLabel != label { NSApp.dockTile.badgeLabel = label }
     }
 
     // MARK: Utilidades
@@ -663,7 +353,7 @@ final class AppModel {
     private var waitingIDs: Set<UUID> { Set(attention.map(\.id)) }
 
     /// Sesiones visibles: la seleccionada y, en pantalla dividida, la secundaria.
-    private var visibleIDs: [UUID] {
+    var visibleIDs: [UUID] {
         [selectedID, isSplit ? secondaryID : nil].compactMap { $0 }
     }
 
@@ -688,7 +378,7 @@ final class AppModel {
         }
     }
 
-    private func save() {
+    func save() {
         do {
             try registry.save(to: sessionsURL)
         } catch {

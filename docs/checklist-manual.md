@@ -1,0 +1,72 @@
+# Lista de comprobación manual
+
+Qué probar a mano después de cada ronda de cambios, con la app instalada con `scripts/install.sh`.
+Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memoria del proyecto.
+
+## Instalación
+
+- [ ] `scripts/install.sh` con Taller abierta: avisa y no toca la app instalada.
+- [ ] Con Taller cerrada: instala, dice dónde (`/Applications` o `~/Applications`) y la versión, y esa app arranca.
+- [ ] Tras arrancarla, `~/Library/Application Support/Taller/claude-settings.json` apunta al `taller-hook` de la app instalada.
+
+## Sesiones y estado
+
+- [ ] ⌘N: salen los recientes y las carpetas de `~/Desarrollo`; ↵ abre la sesión; "Otra carpeta…" abre el Finder.
+- [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
+- [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.
+- [ ] Arrastrar una fila reordena la lista y los atajos.
+- [ ] ⌘W con Claude Code trabajando pide confirmación; parada, cierra sin preguntar.
+- [ ] Salir y reabrir Taller: cada sesión retoma su conversación.
+- [ ] Una sesión cuya carpeta ya no existe lo explica en vez de abrir una terminal.
+
+## Estado en vivo, avisos y Dock
+
+- [ ] Cuando Claude Code pide permiso o termina, la sesión pasa a "Necesitan tu atención" con "· hace N min".
+- [ ] Con Taller en segundo plano llega la notificación; un clic en ella abre esa sesión.
+- [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
+- [ ] El icono del Dock muestra cuántas sesiones esperan y se vacía al atenderlas.
+
+## Terminal
+
+- [ ] ⌘F busca en el scrollback: ↵ y ⌘G más arriba, ⇧↵ y ⌘⇧G más abajo, esc cierra.
+- [ ] ⌘+ ⌘− ⌘0 cambian el tamaño del texto en todas las terminales.
+- [ ] "Usar ⌥ como Meta" (Ajustes) se aplica sin reabrir.
+- [ ] ⌘D divide la pantalla; ⌘[ ⌘] y ⌘⌥← ⌘⌥→ cambian de panel.
+- [ ] ⌘J abre una shell debajo de Claude Code en la carpeta de la sesión.
+- [ ] Un clic en cada terminal le da el teclado.
+- [ ] Ocultar la shell con ⌘J no la cierra (al volver sigue su scrollback); `exit` sí la cierra.
+
+## Prompts rápidos
+
+- [ ] ⌘K con Claude Code abierto ofrece `/compact`, `/clear`, `/cost` y los prompts de Ajustes; elegir uno lo envía.
+- [ ] Con Claude Code cerrado no se ofrecen.
+
+## Worktrees
+
+- [ ] Clic derecho › *Nueva sesión en un worktree…* con `feat/x`: crea `Repo-feat-x` y abre una sesión con los mismos argumentos.
+- [ ] *Cerrar y eliminar worktree…* con cambios sin commitear: se niega y la sesión sigue abierta.
+- [ ] Sin cambios: cierra la sesión, quita la carpeta y la rama se conserva.
+
+## Git
+
+- [ ] Editar un fichero hace aparecer `●` junto a la rama.
+- [ ] Un commit sin subir muestra `↑1`.
+
+## Contexto y tokens
+
+- [ ] La barra superior muestra el % de contexto: amarillo desde el 50 %, naranja desde el 70 %, rojo desde el 85 %.
+- [ ] Desde el 70 % también sale en la fila de la barra lateral.
+- [ ] La ayuda del % da el desglose de entrada, salida y caché.
+
+## Spotify
+
+- [ ] "Conectar con Spotify" muestra el aviso de Automatización de macOS.
+- [ ] La tarjeta muestra la canción y la portada; los botones reproducen, pausan y cambian de canción.
+- [ ] Un clic en la tarjeta no quita el foco a la terminal.
+- [ ] Cerrar Spotify no lo vuelve a abrir.
+
+## Ajustes y apariencia
+
+- [ ] Apariencia oscura, clara y del sistema cambian al momento.
+- [ ] Clic derecho › *Argumentos de Claude Code…* (p. ej. `--model opus`) se aplica la próxima vez que se abre Claude Code.
+- [ ] Ajustes › Mostrar en Finder abre la carpeta de `taller.log`.
