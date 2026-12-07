@@ -49,7 +49,11 @@ final class AppModel {
     init(supportURL: URL = AppModel.defaultSupportURL()) {
         self.supportURL = supportURL
         do {
-            try FileManager.default.createDirectory(at: supportURL, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: supportURL, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            // Si ya existía, createDirectory no toca sus permisos.
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: supportURL.path)
         } catch {
             Self.log.error("No se pudo crear Application Support: \(error.localizedDescription, privacy: .public)")
         }

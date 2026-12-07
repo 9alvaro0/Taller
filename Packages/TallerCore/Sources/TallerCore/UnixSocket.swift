@@ -52,17 +52,16 @@ public enum UnixSocket {
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
 
-        // Con umask 0o177 el socket nace ya como 0600, sin ventana con permisos más abiertos.
-        let previousMask = umask(0o177)
+        // Sin tocar el umask: es global al proceso y afectaría a los ficheros que cree cualquier
+        // otro hilo durante el bind. Con el umask normal (022) el socket nace sin permiso de
+        // escritura para grupo y otros, así que nadie más puede conectar antes del chmod 0600.
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        let bindErrno = errno
-        umask(previousMask)
         guard bound == 0 else {
-            let e = bindErrno; close(fd)
+            let e = errno; close(fd)
             throw UnixSocketError.syscall("bind", errno: e)
         }
         guard chmod(path, 0o600) == 0 else {
