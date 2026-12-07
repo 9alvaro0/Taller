@@ -1,0 +1,316 @@
+import Foundation
+import Observation
+import os
+import TallerCore
+
+/// Estado global de la app: sesiones, selección, pantalla dividida y conexión con los hooks.
+@Observable @MainActor
+final class AppModel {
+    private(set) var sessions: [SessionModel] = []
+    var selectedID: UUID?
+    private(set) var isSplit = false
+    private(set) var secondaryID: UUID?
+
+    /// Sesiones en "esperando tu respuesta", en el orden de la lista.
+    var attention: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.attention }
+    /// El resto de sesiones, en el orden de la lista.
+    var others: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.others }
+
+    var selected: SessionModel? { selectedID.flatMap(session) }
+    var secondary: SessionModel? { isSplit ? secondaryID.flatMap(session) : nil }
+
+    func session(_ id: UUID) -> SessionModel? { sessions.first { $0.id == id } }
+
+    // MARK: Configuración
+
+    static let gitRefreshInterval: Duration = .seconds(10)
+    static let tickInterval: Duration = .seconds(1)
+
+    @ObservationIgnored private var registry: SessionRegistry
+    @ObservationIgnored private let supportURL: URL
+    private var sessionsURL: URL { supportURL.appendingPathComponent("sessions.json") }
+    private var settingsURL: URL { supportURL.appendingPathComponent("claude-settings.json") }
+    private var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
+    @ObservationIgnored private var hookServer: HookServer?
+    @ObservationIgnored private var loops: [Task<Void, Never>] = []
+
+    private static let log = Logger(subsystem: "local.taller.app", category: "AppModel")
+
+    init(supportURL: URL = AppModel.defaultSupportURL()) {
+        self.supportURL = supportURL
+        do {
+            try FileManager.default.createDirectory(at: supportURL, withIntermediateDirectories: true)
+        } catch {
+            Self.log.error("No se pudo crear Application Support: \(error.localizedDescription, privacy: .public)")
+        }
+
+        let hookPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/taller-hook").path
+        do {
+            try ClaudeSettings.writeSessionSettings(hookPath: hookPath, to: supportURL.appendingPathComponent("claude-settings.json"))
+        } catch {
+            Self.log.error("No se pudo escribir claude-settings.json: \(error.localizedDescription, privacy: .public)")
+        }
+
+        registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
+        sessions = registry.records.map { SessionModel(record: $0, launchMode: .restore) }
+
+        startHookServer()
+        startLoops()
+
+        if let first = sessions.first {
+            select(first.id)
+        }
+        if registry.isSplit {
+            setSplit(true)
+        }
+    }
+
+    nonisolated static func defaultSupportURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("Taller", isDirectory: true)
+    }
+
+    // MARK: Acciones
+
+    /// Abre una sesión para la carpeta; si ya existe, solo la selecciona.
+    func openFolder(_ url: URL) {
+        let (record, isNew) = registry.add(path: url.path)
+        if isNew {
+            sessions.append(SessionModel(record: record, launchMode: .fresh))
+            save()
+        }
+        select(record.id)
+    }
+
+    func select(_ id: UUID) {
+        guard session(id) != nil else { return }
+        let previous = selectedID
+        selectedID = id
+        if isSplit {
+            secondaryID = SessionLayout.secondaryAfterSelecting(
+                id, previousSelected: previous, currentSecondary: secondaryID,
+                order: order, waiting: waitingIDs
+            )
+            if secondaryID == nil { setSplit(false) }
+        }
+        launchVisible()
+        refreshGit(id)
+    }
+
+    /// Abre o cierra la pantalla dividida. Al abrir, la secundaria es la primera sesión
+    /// en espera distinta de la seleccionada o, si no hay, la siguiente en orden.
+    func toggleSplit() {
+        setSplit(!isSplit)
+    }
+
+    /// `true` si cerrar la sesión requiere confirmación (está trabajando). La interfaz
+    /// muestra la alerta y, si el usuario acepta, llama a `close(_:)`.
+    func requestClose(_ id: UUID) -> Bool {
+        guard let s = session(id) else { return false }
+        return SessionLayout.closeNeedsConfirmation(s.status)
+    }
+
+    /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
+    func close(_ id: UUID) {
+        guard let s = session(id) else { return }
+        let previousOrder = order
+        s.terminal?.onProcessExit = nil
+        s.terminal?.onKeypress = nil
+        s.terminal?.terminate()
+        sessions.removeAll { $0.id == id }
+        registry.remove(id: id)
+
+        selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
+        if isSplit {
+            if secondaryID == id || secondaryID == selectedID {
+                secondaryID = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs)
+            }
+            if secondaryID == nil { isSplit = false; registry.isSplit = false }
+        }
+        save()
+        launchVisible()
+        if let selectedID { refreshGit(selectedID) }
+    }
+
+    /// Reordena la lista (y con ella los atajos ⌘1…⌘9).
+    func move(fromOffsets: IndexSet, toOffset: Int) {
+        registry.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        sessions = registry.records.compactMap { byID[$0.id] }
+        save()
+    }
+
+    func shortcutNumber(for id: UUID) -> Int? { registry.shortcutNumber(for: id) }
+
+    /// Lanza la terminal de la sesión si aún no está lanzada.
+    func launchIfNeeded(_ id: UUID) {
+        guard let s = session(id), s.terminal == nil,
+              let record = registry.records.first(where: { $0.id == id }) else { return }
+        let command = LaunchCommand.make(record: record, mode: s.launchMode, settingsPath: settingsURL.path)
+        let terminal = TerminalSession(
+            record: record,
+            command: command,
+            extraEnv: ["TALLER_SOCKET": socketURL.path]
+        )
+        terminal.onKeypress = { [weak s] in
+            guard let s else { return }
+            s.status = s.status.keypress(now: Date())
+        }
+        terminal.onProcessExit = { [weak self] in
+            self?.claudeExited(id)
+        }
+        s.terminal = terminal
+        s.status = SessionLayout.statusAfterLaunch(
+            launchesClaude: LaunchCommand.launchesClaude(record: record, mode: s.launchMode),
+            now: Date()
+        )
+        terminal.start()
+    }
+
+    /// Para el servidor de hooks fuera del hilo principal (`stop()` puede bloquear hasta 2 s).
+    func shutdown() {
+        loops.forEach { $0.cancel() }
+        loops = []
+        if let server = hookServer {
+            hookServer = nil
+            Task.detached { server.stop() }
+        }
+    }
+
+    // MARK: Hooks
+
+    private func startHookServer() {
+        do {
+            let server = try HookServer(socketPath: socketURL.path)
+            hookServer = server
+            let stream = server.envelopes
+            loops.append(Task { [weak self] in
+                for await envelope in stream {
+                    guard let self else { return }
+                    self.handle(envelope)
+                }
+            })
+        } catch {
+            // Sin servidor la app sigue funcionando, sin estado en vivo.
+            Self.log.error("No se pudo arrancar HookServer: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func handle(_ envelope: HookEnvelope) {
+        // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
+        guard let s = session(envelope.tallerSessionID),
+              let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
+        let id = s.id
+        s.status = s.status.reduce(event, now: Date())
+
+        switch event {
+        case .sessionStart(let claudeSessionID):
+            registry.update(id: id) { record in
+                if let claudeSessionID { record.claudeSessionID = claudeSessionID }
+                record.claudeWasRunning = true
+            }
+            save()
+        case .processExited:
+            setClaudeWasRunning(false, id: id)
+        case .postToolUse, .stop:
+            refreshGit(id)
+        default:
+            break
+        }
+    }
+
+    /// La shell de la terminal ha terminado.
+    private func claudeExited(_ id: UUID) {
+        guard let s = session(id) else { return }
+        s.status = s.status.reduce(.processExited, now: Date())
+        setClaudeWasRunning(false, id: id)
+    }
+
+    private func setClaudeWasRunning(_ value: Bool, id: UUID) {
+        guard registry.records.first(where: { $0.id == id })?.claudeWasRunning != value else { return }
+        registry.update(id: id) { $0.claudeWasRunning = value }
+        save()
+    }
+
+    // MARK: Temporizadores
+
+    private func startLoops() {
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: AppModel.tickInterval)
+                guard let self else { return }
+                self.tick()
+            }
+        })
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: AppModel.gitRefreshInterval)
+                guard let self else { return }
+                self.visibleIDs.forEach { self.refreshGit($0) }
+            }
+        })
+    }
+
+    private func tick() {
+        let now = Date()
+        for s in sessions {
+            let next = s.status.tick(now: now)
+            if next != s.status { s.status = next }
+        }
+    }
+
+    // MARK: Git
+
+    private func refreshGit(_ id: UUID) {
+        guard let s = session(id), !s.gitRefreshInFlight else { return }
+        s.gitRefreshInFlight = true
+        let url = URL(fileURLWithPath: s.record.path)
+        Task { [weak s] in
+            let info = await GitInspector.inspect(at: url)
+            guard let s else { return }
+            s.gitRefreshInFlight = false
+            if s.git != info { s.git = info }
+        }
+    }
+
+    // MARK: Utilidades
+
+    private var order: [UUID] { sessions.map(\.id) }
+
+    private var waitingIDs: Set<UUID> { Set(attention.map(\.id)) }
+
+    /// Sesiones visibles: la seleccionada y, en pantalla dividida, la secundaria.
+    private var visibleIDs: [UUID] {
+        [selectedID, isSplit ? secondaryID : nil].compactMap { $0 }
+    }
+
+    private func launchVisible() {
+        visibleIDs.forEach(launchIfNeeded)
+    }
+
+    private func setSplit(_ on: Bool) {
+        if on, let candidate = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs) {
+            secondaryID = candidate
+            isSplit = true
+            launchVisible()
+            refreshGit(candidate)
+        } else {
+            // Apagar, o no hay otra sesión para el panel secundario.
+            isSplit = false
+            secondaryID = nil
+        }
+        if registry.isSplit != isSplit {
+            registry.isSplit = isSplit
+            save()
+        }
+    }
+
+    private func save() {
+        do {
+            try registry.save(to: sessionsURL)
+        } catch {
+            Self.log.error("No se pudo guardar sessions.json: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

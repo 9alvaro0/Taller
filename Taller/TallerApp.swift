@@ -1,40 +1,86 @@
+import AppKit
 import SwiftUI
 import TallerCore
 
 @main
 struct TallerApp: App {
+    @State private var model = AppModel()
+
     var body: some Scene {
         WindowGroup {
-            // TEMPORAL (Task 7): se quita en Task 9
-            TerminalTestView()
-                .frame(minWidth: 400, minHeight: 300)
+            // TEMPORAL: se sustituye en Task 9
+            TemporaryRootView(model: model)
+                .frame(minWidth: 600, minHeight: 400)
         }
     }
 }
 
-// TEMPORAL (Task 7): se quita en Task 9
-/// Ventana de prueba: abre una sesión de Claude Code en ~/Desarrollo/ACME2.
-private struct TerminalTestView: View {
-    @State private var session: TerminalSession?
+// TEMPORAL: se sustituye en Task 9
+/// Raíz mínima: lista de sesiones con su estado, botón para abrir carpeta y la terminal
+/// de la sesión seleccionada.
+private struct TemporaryRootView: View {
+    let model: AppModel
 
     var body: some View {
-        Group {
-            if let session {
-                TerminalHostView(session: session)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                List(model.sessions) { session in
+                    Button {
+                        model.select(session.id)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.displayName)
+                                .fontWeight(session.id == model.selectedID ? .bold : .regular)
+                            Text(Self.describe(session.status))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if let git = session.git {
+                                Text("\(git.branch) +\(git.added) −\(git.deleted) · \(git.files)")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                HStack {
+                    Button("Abrir carpeta…", action: openFolder)
+                    Button(model.isSplit ? "Unir" : "Dividir") { model.toggleSplit() }
+                    if let id = model.selectedID {
+                        Button("Cerrar") { model.close(id) }
+                    }
+                }
+                .padding(8)
+            }
+            .frame(width: 240)
+
+            if let session = model.selected, let terminal = session.terminal {
+                TerminalHostView(session: terminal)
+                    .id(session.record.id)
             } else {
                 Color(nsColor: TerminalSession.backgroundColor)
             }
         }
-        .onAppear {
-            guard session == nil else { return }
-            let record = SessionRecord(path: NSHomeDirectory() + "/Desarrollo/ACME2")
-            let settingsURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("taller-task7-settings.json")
-            try? Data("{}".utf8).write(to: settingsURL)
-            let command = LaunchCommand.make(record: record, mode: .fresh, settingsPath: settingsURL.path)
-            let newSession = TerminalSession(record: record, command: command, extraEnv: [:])
-            session = newSession
-            newSession.start()
+    }
+
+    private func openFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desarrollo")
+        if panel.runModal() == .OK, let url = panel.url {
+            model.openFolder(url)
+        }
+    }
+
+    private static func describe(_ status: SessionStatus) -> String {
+        switch status {
+        case .notStarted: "Sin lanzar"
+        case .idle: "Listo"
+        case .working(_, let activity, _): "Trabajando · \(activity)"
+        case .waiting(let message): "Esperando tu respuesta · \(message)"
+        case .claudeExited: "Claude Code cerrado"
         }
     }
 }
