@@ -138,6 +138,12 @@ struct SidebarView: View {
     /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.
     private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
         dragging = session.id
+        // Un arrastre cancelado no avisa: al soltar el botón se limpia, haya drop o no.
+        Task { @MainActor in
+            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            dragging = nil
+            dropTarget = nil
+        }
         return SessionRowDrag(id: session.id)
     }
 

@@ -13,6 +13,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
 targets:
   # Este target existe solo para colocar el helper en Taller.app/Contents/Helpers:
   # XcodeGen no puede embeber un producto ejecutable de SwiftPM. Compila el mismo
@@ -62,6 +64,8 @@ targets:
     info:
       path: Taller/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: local.taller.session-row
             UTTypeDescription: Sesión de Taller

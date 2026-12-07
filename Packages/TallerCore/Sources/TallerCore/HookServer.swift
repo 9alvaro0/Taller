@@ -112,7 +112,12 @@ public final class HookServer: @unchecked Sendable {
             let client = accept(listenFD, nil, nil)
             if client < 0 {
                 // Sin descriptores o memoria: pausa breve para no girar al 100 % de CPU.
-                switch errno {
+                let e = errno
+                switch e {
+                // El fd de escucha no es (o ya no es) un socket de escucha: no se recupera,
+                // y reintentar giraría al 100 % de CPU.
+                case EBADF, ENOTSOCK, EINVAL:
+                    return .failed("accept: \(String(cString: strerror(e))) (errno \(e))")
                 case EMFILE, ENFILE, ENOBUFS, ENOMEM: usleep(100_000)
                 default: break
                 }

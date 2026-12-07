@@ -276,12 +276,13 @@ import Testing
     @Test func falloDelBucleAvisaYTerminaElStream() async throws {
         let wake = try makePipe()
         defer { close(wake.write) }
+        // Extremo de escritura de un pipe cuyo lector se cerró: poll da POLLERR sin POLLIN.
+        // El bucle es dueño de `dead.write` (lo cierra); el test no lo cierra.
         let dead = try makePipe()
-        close(dead.read); close(dead.write)
+        close(dead.read)
         let (stream, cont) = AsyncStream<HookEnvelope>.makeStream()
         let failures = OSAllocatedUnfairLock<[String]>(initialState: [])
-        // `runLoop` cierra los dos fds de lectura al terminar.
-        let exit = HookServer.runLoop(listenFD: dead.read, wakeFD: wake.read, continuation: cont) { reason in
+        let exit = HookServer.runLoop(listenFD: dead.write, wakeFD: wake.read, continuation: cont) { reason in
             failures.withLock { $0.append(reason) }
         }
         #expect(exit != .stopped)
@@ -297,6 +298,24 @@ import Testing
         let server = try HookServer(socketPath: dir + "/s.sock")
         defer { server.stop() }
         #expect(fcntl(server.wakeWriteFD, F_GETNOSIGPIPE) == 1)
+    }
+
+    private func openFDCount() -> Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+    }
+
+    @Test func crearYPararServidoresNoFiltraDescriptores() throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        // Calentamiento: la primera vuelta puede abrir fds propios del runtime.
+        try HookServer(socketPath: dir + "/w.sock").stop()
+        let before = openFDCount()
+        for i in 0..<8 {
+            let server = try HookServer(socketPath: dir + "/s\(i).sock")
+            server.stop()
+            server.stop()  // Un segundo stop no cierra nada más.
+        }
+        #expect(openFDCount() == before)
     }
 
     @Test func stopNormalNoAvisaDeFallo() async throws {
