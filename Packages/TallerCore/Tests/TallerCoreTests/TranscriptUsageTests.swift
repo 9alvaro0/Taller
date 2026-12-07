@@ -89,6 +89,47 @@ import Testing
         #expect(TranscriptUsageReader.transcriptPath(fromHookPayload: Data("roto".utf8)) == nil)
     }
 
+    @Test func recogeElUltimoTituloYElUltimoPrompt() throws {
+        let url = try makeFile([
+            #"{"type":"custom-title","customTitle":"Primer título","sessionId":"s"}"#,
+            #"{"type":"last-prompt","lastPrompt":"hola","sessionId":"s"}"#,
+            assistant("m1", input: 1, output: 1),
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+        var reader = TranscriptUsageReader(path: url.path)
+        reader.update()
+        #expect(reader.title == "Primer título")
+        #expect(reader.lastPrompt == "hola")
+
+        try append(#"{"type":"custom-title","customTitle":"Arreglar el login"}"# + "\n"
+                   + #"{"type":"last-prompt","lastPrompt":""}"# + "\n", to: url)
+        reader.update()
+        #expect(reader.title == "Arreglar el login")
+        // Un prompt vacío no borra el anterior.
+        #expect(reader.lastPrompt == "hola")
+    }
+
+    @Test func sinTituloNiPromptSonNil() throws {
+        let url = try makeFile([assistant("m1", input: 1, output: 1)])
+        defer { try? FileManager.default.removeItem(at: url) }
+        var reader = TranscriptUsageReader(path: url.path)
+        reader.update()
+        #expect(reader.title == nil)
+        #expect(reader.lastPrompt == nil)
+    }
+
+    @Test func temaDeLaSesion() {
+        #expect(SessionText.topic(title: "Arreglar login", lastPrompt: "x") == "Arreglar login")
+        #expect(SessionText.topic(title: nil, lastPrompt: "  mira\n el   fallo\tdel test ") == "mira el fallo del test")
+        #expect(SessionText.topic(title: "   ", lastPrompt: "usa el prompt") == "usa el prompt")
+        #expect(SessionText.topic(title: nil, lastPrompt: nil) == nil)
+        #expect(SessionText.topic(title: nil, lastPrompt: " \n ") == nil)
+        let long = String(repeating: "a", count: 200)
+        let cut = SessionText.topic(title: long, lastPrompt: nil)
+        #expect(cut?.count == 120)
+        #expect(cut?.hasSuffix("…") == true)
+    }
+
     @Test func tokensAbreviados() {
         #expect(SessionText.tokens(0) == "0")
         #expect(SessionText.tokens(850) == "850")
