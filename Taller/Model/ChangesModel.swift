@@ -15,9 +15,12 @@ final class ChangesModel {
     }
 
     private(set) var sessionID: UUID?
-    private(set) var repo: URL?
+    /// Carpeta de la sesión (puede ser una subcarpeta del repo).
+    private(set) var folder: URL?
+    /// Raíz del repo, de la última lista: las rutas de los ficheros son relativas a ella.
+    private(set) var root: URL?
     private(set) var state: State = .loading
-    /// Fichero elegido (ruta relativa al repo).
+    /// Fichero elegido (ruta relativa a la raíz del repo).
     private(set) var selectedPath: String?
     private(set) var diff: FileDiff?
     private(set) var diffLoading = false
@@ -39,7 +42,8 @@ final class ChangesModel {
     func show(sessionID id: UUID, path: String) {
         if sessionID != id {
             sessionID = id
-            repo = URL(fileURLWithPath: path, isDirectory: true)
+            folder = URL(fileURLWithPath: path, isDirectory: true)
+            root = nil
             state = .loading
             selectedPath = nil
             diff = nil
@@ -50,14 +54,14 @@ final class ChangesModel {
 
     /// Vuelve a pedir la lista (y el diff del elegido) a git.
     func reload() {
-        guard let repo, let id = sessionID else { return }
+        guard let folder, let id = sessionID else { return }
         if listInFlight {
             listPending = true
             return
         }
         listInFlight = true
         Task {
-            let result = await GitChanges.list(at: repo)
+            let result = await GitChanges.list(at: folder)
             listInFlight = false
             if sessionID == id {
                 apply(result)
@@ -78,7 +82,8 @@ final class ChangesModel {
 
     private func apply(_ result: ChangesResult) {
         switch result {
-        case .files(let files):
+        case .files(let newRoot, let files):
+            root = newRoot
             state = .files(files)
             // El elegido ya no tiene cambios: el primero de la lista.
             if !files.contains(where: { $0.path == selectedPath }) {
@@ -97,7 +102,7 @@ final class ChangesModel {
     }
 
     private func loadDiff() {
-        guard let repo, let file = selectedFile else {
+        guard let root, let file = selectedFile else {
             diff = nil
             diffLoading = false
             return
@@ -106,7 +111,7 @@ final class ChangesModel {
         let token = diffToken
         diffLoading = diff == nil
         Task {
-            let result = await GitChanges.diff(at: repo, file: file)
+            let result = await GitChanges.diff(root: root, file: file)
             // Entretanto se eligió otro fichero o se recargó: este resultado ya no vale.
             guard token == diffToken else { return }
             diffLoading = false

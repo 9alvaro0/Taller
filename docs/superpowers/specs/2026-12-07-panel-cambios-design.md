@@ -68,6 +68,18 @@ con foco respecto a `HEAD`: arriba la lista de ficheros, abajo el diff del elegi
   elegido, diff, cargando y error; carga sin solapes como el resto.
 - Abrir el panel no cambia el foco del teclado: sigue en la terminal.
 
+## Cambios tras la revisión
+
+- Rutas desde la raíz del repo (`rev-parse --show-toplevel`): la sesión puede estar en una
+  subcarpeta. Diff con `:(top,literal)<ruta>` (los corchetes de `app/[slug]` no son un patrón) y
+  `--no-textconv`.
+- Recarga tras cada comprobación de git de la sesión (`SessionModel.gitChecks`), no solo cuando
+  cambian los totales: un fichero nuevo o una edición con los mismos `+/−` también se ven.
+- Líneas cortadas a 2 000 caracteres (un `.min.js` de una línea bloquearía la maquetación).
+- Si no quedan 520 pt para las terminales, el panel se superpone por la derecha en vez de
+  estrecharlas.
+- Sin selección de texto en el diff: se llevaba el teclado y la terminal se lo quitaba.
+
 ## A criterio de quien implemente
 
 - La proporción lista/diff (p. ej. lista hasta 40 % del alto).

@@ -187,7 +187,7 @@ struct ChangesPanel: View {
     }
 
     private func url(_ file: ChangedFile) -> URL? {
-        changes.repo?.appendingPathComponent(file.path)
+        changes.root?.appendingPathComponent(file.path)
     }
 
     private func open(_ file: ChangedFile) {
@@ -224,7 +224,8 @@ struct ChangesPanel: View {
                         }
                     }
                     .padding(.vertical, 6)
-                    .textSelection(.enabled)
+                    // Sin `.textSelection`: el texto seleccionable se lleva el teclado y la
+                    // terminal se lo vuelve a quitar con cada repintado.
                 }
             }
         } else if changes.diffFailed {

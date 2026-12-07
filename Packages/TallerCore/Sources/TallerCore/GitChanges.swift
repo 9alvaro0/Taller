@@ -47,7 +47,9 @@ public struct FileDiff: Equatable, Sendable {
 }
 
 public enum ChangesResult: Equatable, Sendable {
-    case files([ChangedFile])
+    /// `root` es la raíz del repo: las rutas de los ficheros son relativas a ella (la sesión
+    /// puede estar en una subcarpeta).
+    case files(root: URL, [ChangedFile])
     case notRepo
     /// git falló o tardó demasiado: no se sabe nada nuevo.
     case unavailable
@@ -59,6 +61,14 @@ public enum GitChanges {
     static let timeout: TimeInterval = 5
     public static let maxLines = 3_000
     public static let maxBytes = 512 * 1024
+    /// Caracteres por línea: una línea de un `.min.js` entera bloquearía la maquetación.
+    public static let maxLineLength = 2_000
+
+    /// Corta una línea a `maxLineLength` con `…`; dice si la cortó.
+    static func clip(_ text: String) -> (String, Bool) {
+        guard text.count > maxLineLength else { return (text, false) }
+        return (String(text.prefix(maxLineLength - 1)) + "…", true)
+    }
 
     // MARK: Interpretar la salida
 
@@ -112,18 +122,26 @@ public enum GitChanges {
                 diff.truncated = true
                 break
             }
+            let entry: (DiffLine.Kind, String)?
             if line.hasPrefix("@@") {
-                diff.lines.append(DiffLine(kind: .hunk, text: line))
+                entry = (.hunk, line)
             } else if line.hasPrefix("+") {
-                diff.lines.append(DiffLine(kind: .added, text: String(line.dropFirst())))
+                entry = (.added, String(line.dropFirst()))
             } else if line.hasPrefix("-") {
-                diff.lines.append(DiffLine(kind: .removed, text: String(line.dropFirst())))
+                entry = (.removed, String(line.dropFirst()))
             } else if line.hasPrefix(" ") {
-                diff.lines.append(DiffLine(kind: .context, text: String(line.dropFirst())))
+                entry = (.context, String(line.dropFirst()))
             } else if line.hasPrefix("\\") {
-                diff.lines.append(DiffLine(kind: .meta, text: line))
+                entry = (.meta, line)
+            } else {
+                // Una línea vacía (final del texto) no es parte del diff.
+                entry = nil
             }
-            // Una línea vacía (final del texto) no es parte del diff.
+            if let (kind, text) = entry {
+                let (clipped, wasClipped) = clip(text)
+                if wasClipped { diff.truncated = true }
+                diff.lines.append(DiffLine(kind: kind, text: clipped))
+            }
         }
         return diff
     }
@@ -141,20 +159,24 @@ public enum GitChanges {
             diff.truncated = true
             lines = Array(lines.prefix(maxLines))
         }
-        diff.lines = lines.map { DiffLine(kind: .added, text: String($0)) }
+        diff.lines = lines.map { raw in
+            let (text, clipped) = clip(String(raw))
+            if clipped { diff.truncated = true }
+            return DiffLine(kind: .added, text: text)
+        }
         return diff
     }
 
     // MARK: Ejecutar git
 
-    /// Cambios del repo en `url` respecto a `HEAD` (o todo, si aún no hay commits).
+    /// Cambios del repo que contiene `url` respecto a `HEAD` (o todo, si aún no hay commits).
     public static func list(at url: URL) async -> ChangesResult {
         await onUtilityQueue { listSync(at: url) }
     }
 
-    /// Diff de un fichero de `list(at:)`; `nil` si git falla o tarda demasiado.
-    public static func diff(at url: URL, file: ChangedFile) async -> FileDiff? {
-        await onUtilityQueue { diffSync(at: url, file: file) }
+    /// Diff de un fichero de `list(at:)`, con la `root` que devolvió; `nil` si git falla o tarda.
+    public static func diff(root: URL, file: ChangedFile) async -> FileDiff? {
+        await onUtilityQueue { diffSync(root: root, file: file) }
     }
 
     private static func onUtilityQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
@@ -176,7 +198,15 @@ public enum GitChanges {
     }
 
     private static func listSync(at url: URL) -> ChangesResult {
-        let path = url.path
+        // Desde la raíz: status da las rutas relativas a ella y así todo lo demás coincide.
+        let path: String
+        switch git(url.path, ["rev-parse", "--show-toplevel"]) {
+        case .ok(let data):
+            path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+            guard !path.isEmpty else { return .notRepo }
+        case .failed: return .notRepo
+        case .timedOut: return .unavailable
+        }
         let status: Data
         switch git(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]) {
         case .ok(let data): status = data
@@ -198,16 +228,19 @@ public enum GitChanges {
             return ChangedFile(path: entry.path, kind: entry.kind, added: c?.added, deleted: c?.deleted,
                                isBinary: c?.isBinary ?? false)
         }
-        return .files(files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending })
+        return .files(root: URL(fileURLWithPath: path, isDirectory: true),
+                      files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending })
     }
 
-    private static func diffSync(at url: URL, file: ChangedFile) -> FileDiff? {
-        let path = url.path
+    private static func diffSync(root: URL, file: ChangedFile) -> FileDiff? {
+        let path = root.path
         guard let head = hasHead(path) else { return nil }
         if file.kind == .untracked || !head {
-            return readNewFile(url.appendingPathComponent(file.path))
+            return readNewFile(root.appendingPathComponent(file.path))
         }
-        switch git(path, ["diff", "--no-renames", "--no-ext-diff", "--no-color", "HEAD", "--", file.path]) {
+        // `:(top,literal)`: la ruta es desde la raíz y tal cual (`[slug]` no es un patrón).
+        switch git(path, ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--",
+                          ":(top,literal)" + file.path]) {
         case .ok(let data):
             var diff = parseDiff(String(decoding: data.prefix(maxBytes), as: UTF8.self), maxLines: maxLines)
             if data.count > maxBytes { diff.truncated = true }

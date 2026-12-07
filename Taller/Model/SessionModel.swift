@@ -12,6 +12,10 @@ final class SessionModel: Identifiable {
     /// Cuándo pasó a esperar respuesta; `nil` si no está esperando. Lo mantiene `AppModel`.
     var waitingSince: Date?
     var git: GitInfo?
+    /// Sube cada vez que termina una comprobación de git (tras cada herramienta, cada `Stop` y
+    /// cada 10 s si está a la vista): el panel de cambios se recarga con ella aunque los totales
+    /// de `git` no cambien.
+    var gitChecks = 0
     /// `nil` hasta que se lanza.
     var terminal: TerminalSession?
     /// Shell auxiliar (⌘J) en la misma carpeta, debajo de Claude Code. `nil` hasta abrirla y

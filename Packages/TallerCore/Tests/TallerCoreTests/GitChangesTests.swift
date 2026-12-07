@@ -57,6 +57,17 @@ import Testing
         #expect(cut.truncated)
     }
 
+    @Test func lineasEnormesSeCortan() {
+        let long = String(repeating: "x", count: 5_000)
+        let diff = GitChanges.parseDiff("@@ -1 +1 @@\n+" + long, maxLines: 10)
+        #expect(diff.lines.last?.text.count == GitChanges.maxLineLength)
+        #expect(diff.lines.last?.text.hasSuffix("…") == true)
+        #expect(diff.truncated)
+        let new = GitChanges.newFileDiff(Data(long.utf8), maxLines: 10)
+        #expect(new.lines.first?.text.count == GitChanges.maxLineLength)
+        #expect(new.truncated)
+    }
+
     @Test func ficheroNuevoComoAnadido() {
         let diff = GitChanges.newFileDiff(Data("uno\ndos\n".utf8), maxLines: 100)
         #expect(diff.lines.map(\.kind) == [.added, .added])
@@ -91,7 +102,7 @@ import Testing
         try FileManager.default.removeItem(at: repo.appendingPathComponent("borrar.txt"))
         try Data("nuevo\n".utf8).write(to: repo.appendingPathComponent("con espacio.txt"))
 
-        guard case .files(let files) = await GitChanges.list(at: repo) else {
+        guard case .files(_, let files) = await GitChanges.list(at: repo) else {
             Issue.record("no devolvió ficheros")
             return
         }
@@ -103,10 +114,10 @@ import Testing
         #expect(byPath["con espacio.txt"]?.kind == .untracked)
 
         let f = try #require(byPath["f.txt"])
-        let fDiff = try #require(await GitChanges.diff(at: repo, file: f))
+        let fDiff = try #require(await GitChanges.diff(root: repo, file: f))
         #expect(fDiff.lines.filter { $0.kind == .added }.map(\.text) == ["B", "c"])
         let new = try #require(byPath["con espacio.txt"])
-        let newDiff = try #require(await GitChanges.diff(at: repo, file: new))
+        let newDiff = try #require(await GitChanges.diff(root: repo, file: new))
         #expect(newDiff.lines.map(\.text) == ["nuevo"])
     }
 
@@ -124,14 +135,46 @@ import Testing
         try git(["init"], in: repo)
         try Data("hola\n".utf8).write(to: repo.appendingPathComponent("a.txt"))
         try git(["add", "a.txt"], in: repo)
-        guard case .files(let files) = await GitChanges.list(at: repo) else {
+        guard case .files(_, let files) = await GitChanges.list(at: repo) else {
             Issue.record("no devolvió ficheros")
             return
         }
         #expect(files.map(\.path) == ["a.txt"])
         #expect(files.first?.kind == .added)
         let first = try #require(files.first)
-        let diff = try #require(await GitChanges.diff(at: repo, file: first))
+        let diff = try #require(await GitChanges.diff(root: repo, file: first))
         #expect(diff.lines.map(\.text) == ["hola"])
+    }
+
+    /// Sesión abierta en una subcarpeta: las rutas de git son desde la raíz, y un nombre con
+    /// corchetes no es un patrón (no debe mezclar el diff con `fa.txt`).
+    @Test func sesionEnUnaSubcarpetaYNombresConCorchetes() async throws {
+        let repo = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let app = repo.appendingPathComponent("app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try git(["init"], in: repo)
+        try Data("1\n".utf8).write(to: app.appendingPathComponent("f[ab].txt"))
+        try Data("1\n".utf8).write(to: app.appendingPathComponent("fa.txt"))
+        try git(["add", "."], in: repo)
+        try git(["commit", "-m", "i"], in: repo)
+        try Data("2\n".utf8).write(to: app.appendingPathComponent("f[ab].txt"))
+        try Data("3\n".utf8).write(to: app.appendingPathComponent("fa.txt"))
+        try Data("n\n".utf8).write(to: app.appendingPathComponent("nuevo.txt"))
+
+        guard case .files(let root, let files) = await GitChanges.list(at: app) else {
+            Issue.record("no devolvió ficheros")
+            return
+        }
+        #expect(root.standardizedFileURL.resolvingSymlinksInPath().path
+                == repo.standardizedFileURL.resolvingSymlinksInPath().path)
+        #expect(files.map(\.path) == ["app/f[ab].txt", "app/fa.txt", "app/nuevo.txt"])
+
+        let brackets = try #require(files.first)
+        let diff = try #require(await GitChanges.diff(root: root, file: brackets))
+        #expect(diff.lines.filter { $0.kind == .added }.map(\.text) == ["2"])
+        let new = try #require(files.last)
+        let newDiff = try #require(await GitChanges.diff(root: root, file: new))
+        #expect(newDiff.lines.map(\.text) == ["n"])
     }
 }

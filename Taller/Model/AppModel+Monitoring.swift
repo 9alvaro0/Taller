@@ -44,6 +44,7 @@ extension AppModel {
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }
             if s.xcodeProject != project { s.xcodeProject = project }
+            s.gitChecks &+= 1
         }
     }
 

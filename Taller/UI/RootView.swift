@@ -417,14 +417,41 @@ struct RootView: View {
 
     private struct ChangesTrigger: Equatable {
         let id: UUID
-        let git: GitInfo?
+        let gitChecks: Int
     }
 
     /// `nil` con el panel cerrado: así no se pregunta a git por nada que no se ve.
     private var changesTrigger: ChangesTrigger? {
         guard window.changesOpen, let focused = actions.focused else { return nil }
-        return ChangesTrigger(id: focused.id, git: focused.git)
+        return ChangesTrigger(id: focused.id, gitChecks: focused.gitChecks)
     }
+
+    private var mainColumn: some View {
+        VStack(spacing: 0) {
+            if let focused = actions.focused {
+                SessionToolbar(session: focused, isSplit: model.isSplit,
+                               sessionCount: model.sessions.count, actions: actions)
+            } else {
+                Color.clear.frame(height: Theme.toolbarHeight)
+            }
+            Rectangle().fill(Theme.border).frame(height: 1)
+            PaneArea(model: model, window: window, actions: actions)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func changesPanel(_ session: SessionModel) -> some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Theme.border).frame(width: 1)
+            ChangesPanel(session: session, changes: window.changes) {
+                window.changesOpen = false
+            }
+        }
+    }
+
+    /// Ancho mínimo que se deja a las terminales al abrir el panel de cambios. Si no cabe a su
+    /// lado, el panel se superpone por la derecha en vez de estrecharlas.
+    private static let minimumPaneWidth: CGFloat = 520
 
     var body: some View {
         HStack(spacing: 0) {
@@ -434,22 +461,20 @@ struct RootView: View {
                     Rectangle().fill(Theme.border).frame(width: 1)
                 }
 
-            VStack(spacing: 0) {
-                if let focused = actions.focused {
-                    SessionToolbar(session: focused, isSplit: model.isSplit,
-                                   sessionCount: model.sessions.count, actions: actions)
-                } else {
-                    Color.clear.frame(height: Theme.toolbarHeight)
+            GeometryReader { proxy in
+                let panelSession = window.changesOpen ? actions.focused : nil
+                let beside = proxy.size.width - ChangesPanel.width - 1 >= Self.minimumPaneWidth
+                HStack(spacing: 0) {
+                    mainColumn
+                    if let panelSession, beside {
+                        changesPanel(panelSession)
+                    }
                 }
-                Rectangle().fill(Theme.border).frame(height: 1)
-                PaneArea(model: model, window: window, actions: actions)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if window.changesOpen, let focused = actions.focused {
-                Rectangle().fill(Theme.border).frame(width: 1)
-                ChangesPanel(session: focused, changes: window.changes) {
-                    window.changesOpen = false
+                .overlay(alignment: .trailing) {
+                    if let panelSession, !beside {
+                        changesPanel(panelSession)
+                            .shadow(color: .black.opacity(0.25), radius: 12, x: -2)
+                    }
                 }
             }
         }
