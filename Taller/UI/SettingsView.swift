@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TallerCore
 
 struct SettingsView: View {
     @AppStorage(Notifier.enabledKey) private var notificationsEnabled = true
@@ -7,6 +8,8 @@ struct SettingsView: View {
     @AppStorage(TerminalSession.optionAsMetaKey) private var optionAsMeta = false
     @AppStorage(Theme.appearanceKey) private var appearance = Theme.Appearance.dark.rawValue
     @AppStorage(TerminalSession.fontSizeKey) private var fontSize = Double(TerminalSession.defaultFontSize)
+    @AppStorage(SessionModel.contextWindowKey) private var contextWindow = ContextGauge.standardWindow
+    @AppStorage(QuickPrompts.key) private var quickPrompts = ""
 
     var body: some View {
         Form {
@@ -27,6 +30,27 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("También con ⌘+, ⌘− y ⌘0. En apariencia clara, `/theme` dentro de Claude Code elige sus colores.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Picker("Ventana de contexto", selection: $contextWindow) {
+                    Text("200k tokens").tag(ContextGauge.standardWindow)
+                    Text("1M tokens").tag(ContextGauge.extendedWindow)
+                }
+            } footer: {
+                Text("El % de contexto se calcula como en la statusline de Claude Code: sobre su autoCompactWindow (de ~/.claude/settings.json, solo lectura). Esta ventana solo se usa si no está configurado. Avisa en amarillo al 50 %, en naranja al 70 % y en rojo al 85 %.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                TextEditor(text: $quickPrompts)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(height: 80)
+            } header: {
+                Text("Prompts rápidos")
+            } footer: {
+                Text("Uno por línea. Aparecen en ⌘K para enviarlos a la sesión con foco, junto a /compact, /clear y /cost.")
                     .foregroundStyle(.secondary)
             }
 

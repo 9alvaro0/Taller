@@ -11,7 +11,8 @@ public enum LaunchCommand {
         mode == .fresh || record.claudeWasRunning
     }
 
-    public static func make(record: SessionRecord, mode: LaunchMode, settingsPath: String) -> String {
+    public static func make(record: SessionRecord, mode: LaunchMode, settingsPath: String,
+                            allowContinue: Bool = true) -> String {
         let shell = #"exec "$SHELL" -l"#
         let settings = ShellQuote.quote(settingsPath)
         switch mode {
@@ -19,22 +20,25 @@ public enum LaunchCommand {
             return "claude --settings \(settings)\(extra(record)); \(shell)"
         case .restore:
             guard record.claudeWasRunning else { return shell }
-            return "\(resume(record: record, settingsPath: settingsPath)); \(shell)"
+            return "\(resume(record: record, settingsPath: settingsPath, allowContinue: allowContinue)); \(shell)"
         }
     }
 
     /// Solo la orden de Claude Code en modo `.restore` (retoma la conversación), sin el
     /// `exec "$SHELL" -l` final: para escribirla en una shell que ya está abierta.
-    public static func claudeOnly(record: SessionRecord, settingsPath: String) -> String {
-        resume(record: record, settingsPath: settingsPath)
+    public static func claudeOnly(record: SessionRecord, settingsPath: String, allowContinue: Bool = true) -> String {
+        resume(record: record, settingsPath: settingsPath, allowContinue: allowContinue)
     }
 
     /// `claude --resume <id>` si hay id (un id vacío cuenta como ausente), si no `--continue`.
-    private static func resume(record: SessionRecord, settingsPath: String) -> String {
+    /// Con `allowContinue == false` (otra sesión comparte la carpeta) y sin id, conversación
+    /// nueva: `--continue` retomaría la misma que la otra sesión.
+    private static func resume(record: SessionRecord, settingsPath: String, allowContinue: Bool) -> String {
         let settings = ShellQuote.quote(settingsPath)
         if let id = record.claudeSessionID, !id.isEmpty {
             return "claude --resume \(ShellQuote.quote(id)) --settings \(settings)\(extra(record))"
         }
+        guard allowContinue else { return "claude --settings \(settings)\(extra(record))" }
         return "claude --continue --settings \(settings)\(extra(record))"
     }
 

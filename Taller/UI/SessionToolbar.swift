@@ -10,24 +10,33 @@ struct SessionToolbar: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Text(session.displayName)
-                    .font(Theme.chrome(15, .semibold))
+                    .font(Theme.chrome(14, .semibold))
                     .lineLimit(1)
                 if let git = session.git {
-                    branchChip(git.branch)
+                    branchChip(git.branch, worktree: git.isLinkedWorktree)
                     diff(git)
+                    let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
+                    if !sync.isEmpty {
+                        Text(sync)
+                            .font(Theme.mono(12))
+                            .foregroundStyle(Theme.tertiaryText)
+                            .lineLimit(1)
+                            .help("Respecto a la rama remota: " + SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
+                            .accessibilityLabel(SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
+                    }
                 }
                 StatusPill(status: session.status)
                 if let usage = session.tokenUsage {
-                    tokensChip(usage, context: session.contextTokens)
+                    tokensChip(usage, gauge: session.contextGauge)
                 }
             }
             .layoutPriority(1)
 
             Spacer(minLength: 0)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 // Siempre habilitado; con una sola sesión la ayuda lo explica y no hace nada.
                 iconButton("rectangle.split.2x1",
                            label: SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessionCount) ?? "Dividir pantalla",
@@ -44,44 +53,49 @@ struct SessionToolbar: View {
                 .disabled(session.folderMissing)
             }
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 16)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
         .frame(height: Theme.toolbarHeight)
     }
 
-    private func branchChip(_ branch: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "arrow.triangle.branch")
+    private func branchChip(_ branch: String, worktree: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: worktree ? "square.on.square.dashed" : "arrow.triangle.branch")
                 .font(.system(size: 11))
+                .foregroundStyle(Theme.mutedText)
             Text(branch)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
         .font(Theme.mono(12))
-        .foregroundStyle(Theme.branchText)
-        .padding(.horizontal, 8)
-        .frame(height: 24)
-        .background(Theme.chipBackground, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+        .foregroundStyle(Theme.secondaryText)
+        .help(worktree ? "Worktree en la rama \(branch)" : "Rama \(branch)")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rama \(branch)")
+        .accessibilityLabel(worktree ? "Worktree, rama \(branch)" : "Rama \(branch)")
     }
 
-    /// Tokens de la conversación. La ayuda da el desglose y el contexto actual.
-    private func tokensChip(_ usage: TokenUsage, context: Int?) -> some View {
-        var lines = [
+    /// Contexto ocupado en % (color según 50 / 70 / 85 %). La ayuda da el desglose de tokens.
+    private func tokensChip(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
+        var lines: [String] = []
+        if let gauge {
+            lines.append("Contexto: \(gauge.percent) % (\(SessionText.tokens(gauge.context)) de \(SessionText.tokens(gauge.window))) · \(gauge.level.advice)")
+        }
+        lines += [
             "Tokens de esta conversación: \(SessionText.tokens(usage.total))",
             "Entrada \(SessionText.tokens(usage.input)) · salida \(SessionText.tokens(usage.output))",
             "Caché: leída \(SessionText.tokens(usage.cacheRead)) · escrita \(SessionText.tokens(usage.cacheCreation))",
         ]
-        if let context { lines.append("Contexto actual: \(SessionText.tokens(context))") }
+        let level = gauge?.level ?? .normal
         return HStack(spacing: 5) {
-            Image(systemName: "number")
-                .font(.system(size: 10, weight: .semibold))
-            Text(context.map { "\(SessionText.tokens($0)) ctx" } ?? SessionText.tokens(usage.total))
+            if level >= .warning {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            Text(gauge.map { "\($0.percent) % contexto" } ?? SessionText.tokens(usage.total))
         }
-        .font(Theme.mono(12))
-        .foregroundStyle(Theme.tertiaryText)
+        .font(Theme.chrome(12, level >= .warning ? .semibold : .regular))
+        .monospacedDigit()
+        .foregroundStyle(Theme.context(level))
         .lineLimit(1)
         .help(lines.joined(separator: "\n"))
         .accessibilityElement(children: .ignore)
@@ -107,15 +121,11 @@ struct SessionToolbar: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.iconText)
-                .frame(width: 34, height: 34)
-                .background(isOn ? Theme.selectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(isOn ? Theme.selectedRowBorder : Theme.controlBorder)
-                )
+                .font(.system(size: 13))
+                .foregroundStyle(isOn ? Theme.text : Theme.tertiaryText)
+                .frame(width: 30, height: 28)
                 .contentShape(Rectangle())
+                .hoverHighlight(isOn: isOn)
         }
         .buttonStyle(.plain)
         .help(help)

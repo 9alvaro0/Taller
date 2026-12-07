@@ -83,6 +83,13 @@ private struct TallerCommands: Commands {
             Button(model.splitActionTitle ?? "Dividir pantalla", action: actions.toggleSplit)
                 .keyboardShortcut("d")
                 .disabled(!actions.window.isVisible || model.splitActionTitle == nil)
+            Button(actions.focused?.auxVisible == true ? "Ocultar shell" : "Mostrar shell", action: actions.toggleAuxShell)
+                .keyboardShortcut("j")
+                .disabled(!actions.window.isVisible || actions.focused?.terminal == nil)
+            Button("Nueva sesión en un worktree…") {
+                if let id = actions.focusedID { actions.newWorktree(from: id) }
+            }
+            .disabled(!actions.window.isVisible || actions.focused?.git == nil)
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")

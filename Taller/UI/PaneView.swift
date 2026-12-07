@@ -12,6 +12,17 @@ struct PaneArea: View {
     /// Margen de la terminal dentro del panel (el fondo es el mismo que el de la terminal).
     private static let terminalInsets = EdgeInsets(top: 10, leading: 14, bottom: 6, trailing: 8)
     private static let reopenBarHeight: CGFloat = 48
+    private static let auxHeaderHeight: CGFloat = 26
+
+    /// Zona de Claude Code y, si la shell auxiliar está a la vista, la suya debajo (38 % del
+    /// alto, al menos 140 pt, dejando siempre 120 pt arriba).
+    private static func areas(_ content: CGRect, _ session: SessionModel) -> (main: CGRect, aux: CGRect?) {
+        guard session.auxVisible, session.auxTerminal != nil, content.height > 260 else { return (content, nil) }
+        let auxHeight = min(max(140, (content.height * 0.38).rounded()), content.height - 120)
+        let main = CGRect(x: content.minX, y: content.minY, width: content.width, height: content.height - auxHeight)
+        let aux = CGRect(x: content.minX, y: main.maxY, width: content.width, height: auxHeight)
+        return (main, aux)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -37,8 +48,20 @@ struct PaneArea: View {
                         }
                     }
 
+                    ForEach(model.sessions) { session in
+                        if let aux = session.auxTerminal {
+                            auxTerminalView(session, terminal: aux, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
+                        }
+                    }
+
                     ForEach(panes(layout)) { pane in
                         paneOverlay(pane)
+                    }
+
+                    ForEach(panes(layout)) { pane in
+                        if !pane.session.folderMissing, let aux = Self.areas(pane.content, pane.session).aux {
+                            auxHeader(pane, area: aux)
+                        }
                     }
 
                     if window.findOpen, let pane = panes(layout).first(where: \.isFocused),
@@ -135,15 +158,20 @@ struct PaneArea: View {
         let isVisible = pane != nil
         // Las ocultas tienen siempre el tamaño de la zona entera (sin dividir ni cabecera),
         // así que dividir o cambiar de sesión no redimensiona su PTY.
-        let rect = terminalRect(in: pane?.content ?? hiddenArea, session: session)
-        // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal.
-        let isFocused = pane?.isFocused == true && !window.paletteOpen
+        let rect = terminalRect(in: pane.map { Self.areas($0.content, session).main } ?? hiddenArea, session: session)
+        // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal; con la
+        // shell auxiliar activa, es de ella.
+        let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen
             && !(window.findOpen && window.findFieldFocused)
+            && !(session.auxVisible && session.auxFocused)
         TerminalHostView(
             session: terminal,
             isVisible: isVisible,
             isFocused: isFocused,
-            onFocusRequest: pane.map { p in { actions.focus(p.id) } }
+            onFocusRequest: pane.map { p in {
+                actions.focus(p.id)
+                model.setAuxFocused(false, id: session.id)
+            } }
         )
         .id(session.record.id)
         .frame(width: rect.width, height: rect.height)
@@ -152,6 +180,83 @@ struct PaneArea: View {
         .allowsHitTesting(isVisible)
         .zIndex(isVisible ? 1 : 0)
         .accessibilityHidden(!isVisible)
+    }
+
+    /// Shell auxiliar (⌘J): debajo de Claude Code en el panel de su sesión; oculta, viva.
+    @ViewBuilder
+    private func auxTerminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout, hiddenArea: CGRect) -> some View {
+        let pane = panes(layout).first { $0.session.id == session.id }
+        let auxArea = pane.flatMap { Self.areas($0.content, session).aux }
+        let isVisible = auxArea != nil
+        let rect: CGRect = {
+            guard let auxArea else { return terminalRect(in: hiddenArea, session: session) }
+            let i = Self.terminalInsets
+            let top = auxArea.minY + Self.auxHeaderHeight + 4
+            return CGRect(x: auxArea.minX + i.leading, y: top,
+                          width: max(0, auxArea.width - i.leading - i.trailing),
+                          height: max(0, auxArea.maxY - i.bottom - top))
+        }()
+        let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen
+            && !(window.findOpen && window.findFieldFocused)
+        TerminalHostView(
+            session: terminal,
+            isVisible: isVisible,
+            isFocused: isFocused,
+            onFocusRequest: pane.map { p in {
+                actions.focus(p.id)
+                model.setAuxFocused(true, id: session.id)
+            } }
+        )
+        .id("aux-" + session.record.id.uuidString)
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .zIndex(isVisible ? 1 : 0)
+        .accessibilityHidden(!isVisible)
+    }
+
+    /// Cabecera de la shell auxiliar: separa las dos terminales y dice cuál tiene el teclado.
+    private func auxHeader(_ pane: Pane, area: CGRect) -> some View {
+        let active = pane.isFocused && pane.session.auxFocused
+        return HStack(spacing: 8) {
+            Image(systemName: "terminal")
+                .font(.system(size: 11))
+                .accessibilityHidden(true)
+            Text("Shell")
+                .font(Theme.chrome(12, .medium))
+            Text((pane.session.record.path as NSString).abbreviatingWithTildeInPath)
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.tertiaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            Button {
+                actions.focus(pane.id)
+                model.toggleAuxShell(pane.session.id)
+            } label: {
+                Text("⌘J")
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.mutedText)
+            }
+            .buttonStyle(.plain)
+            .help("Ocultar la shell (sigue abierta)")
+            .accessibilityLabel("Ocultar la shell")
+        }
+        .foregroundStyle(active ? Theme.text : Theme.secondaryText)
+        .padding(.horizontal, 14)
+        .frame(width: area.width, height: Self.auxHeaderHeight)
+        .background(Theme.sidebar)
+        .overlay(alignment: .top) {
+            Rectangle().fill(active ? Theme.accent : Theme.border).frame(height: active ? 2 : 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            actions.focus(pane.id)
+            model.setAuxFocused(true, id: pane.session.id)
+        }
+        .position(x: area.midX, y: area.minY + Self.auxHeaderHeight / 2)
+        .zIndex(2)
     }
 
     // MARK: Cabeceras y estados del panel
@@ -210,7 +315,7 @@ struct PaneArea: View {
             .frame(width: pane.content.width, height: Self.reopenBarHeight)
             .contentShape(Rectangle())
             .onTapGesture { actions.focus(pane.id) }
-            .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
+            .position(x: pane.content.midX, y: Self.areas(pane.content, s).main.maxY - Self.reopenBarHeight / 2)
             .zIndex(3)
         } else if Self.canOpenClaude(s) {
             PaneBottomBar(message: "Claude Code se ha cerrado", buttonTitle: "Abrir Claude Code") {
@@ -220,7 +325,7 @@ struct PaneArea: View {
             .frame(width: pane.content.width, height: Self.reopenBarHeight)
             .contentShape(Rectangle())
             .onTapGesture { actions.focus(pane.id) }
-            .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
+            .position(x: pane.content.midX, y: Self.areas(pane.content, s).main.maxY - Self.reopenBarHeight / 2)
             .zIndex(3)
         }
     }

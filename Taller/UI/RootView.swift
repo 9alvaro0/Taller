@@ -9,6 +9,8 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
+    /// Buscador de ⌘N abierto.
+    var newSessionOpen = false
 
     // MARK: ⌘F
 
@@ -27,6 +29,12 @@ final class WindowState {
     var pendingClose: UUID?
     /// Sesión cuyos argumentos de Claude Code se están editando (hoja abierta).
     var editingArguments: UUID?
+    /// Sesión desde cuyo repo se va a crear un worktree (hoja abierta).
+    var worktreeSource: UUID?
+    /// Sesión de worktree que espera confirmación para eliminarse.
+    var pendingWorktreeRemoval: UUID?
+    /// Error que mostrar en una alerta (git, worktrees).
+    var errorMessage: String?
     /// La ventana principal está en pantalla. Solo para habilitar menús: las acciones
     /// comprueban `mainWindowIsVisible`, que mira la ventana en el momento.
     private(set) var isVisible = false
@@ -36,6 +44,10 @@ final class WindowState {
 
     @ObservationIgnored private weak var mainWindow: NSWindow?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+    /// La ventana principal, para atar a ella los monitores de teclado de ⌘K y ⌘N (no a la ventana
+    /// clave, que puede ser Ajustes o no existir aún si la app no está activa).
+    var mainWindowRef: NSWindow? { mainWindow }
 
     /// Consulta directa a la ventana: con ella cerrada (o liberada) es `false`.
     var mainWindowIsVisible: Bool { mainWindow?.isVisible == true }
@@ -117,10 +129,17 @@ struct AppActions {
 
     var focused: SessionModel? { focusedID.flatMap(model.session) }
 
+    /// Cierra ⌘K y el buscador de ⌘N: cualquier acción que cambie lo que hay debajo los cierra,
+    /// para que su monitor de teclado no se quede con ↑↓↵esc de otro campo.
+    func dismissOverlays() {
+        window.paletteOpen = false
+        window.newSessionOpen = false
+    }
+
     func select(_ id: UUID) {
         model.select(id)
         window.focusedPane = .primary
-        window.paletteOpen = false
+        dismissOverlays()
         // Al cambiar de sesión lo normal es escribirle a Claude, no seguir buscando.
         window.findOpen = false
     }
@@ -139,7 +158,7 @@ struct AppActions {
     /// Abre la hoja de argumentos de Claude Code de la sesión.
     func editArguments(_ id: UUID) {
         guard windowIsVisible else { return }
-        window.paletteOpen = false
+        dismissOverlays()
         window.findOpen = false
         window.editingArguments = id
     }
@@ -147,7 +166,7 @@ struct AppActions {
     /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
     func openFind() {
         guard windowIsVisible, focused?.terminal != nil else { return }
-        window.paletteOpen = false
+        dismissOverlays()
         if window.findOpen {
             window.findFocusRequest &+= 1
         } else {
@@ -175,7 +194,7 @@ struct AppActions {
     func selectNextWaiting() {
         guard let id = model.nextWaiting(after: focusedID) else { return }
         showWindowIfHidden()
-        window.paletteOpen = false
+        dismissOverlays()
         if model.isSplit && model.secondaryID == id {
             window.findOpen = false
             window.focusedPane = .secondary
@@ -192,10 +211,30 @@ struct AppActions {
         return true
     }
 
-    /// ⌘N: elegir carpeta, por defecto en `~/Desarrollo`. El panel modal se abre en la
-    /// siguiente vuelta del bucle, cuando ⌘K ya se ha cerrado y quitado su monitor de teclado.
+    /// ⌘N: abre el buscador de carpetas (recientes y `~/Desarrollo`). Con la ventana cerrada, la
+    /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave.
     func newSession() {
         window.paletteOpen = false
+        window.findOpen = false
+        showWindowIfHidden()
+        // En la siguiente vuelta: con la ventana ya clave y ⌘K (y su monitor de teclado) cerrado.
+        let window = window
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { window.newSessionOpen = true }
+        }
+    }
+
+    /// Abre una sesión nueva en la carpeta elegida en el buscador.
+    func openProject(_ url: URL) {
+        window.newSessionOpen = false
+        model.openFolder(url)
+        window.focusedPane = .primary
+    }
+
+    /// "Otra carpeta…": el panel del Finder, en la siguiente vuelta del bucle, cuando el buscador
+    /// ya se ha cerrado y quitado su monitor de teclado.
+    func openOtherFolder() {
+        window.newSessionOpen = false
         DispatchQueue.main.async {
             MainActor.assumeIsolated { runOpenPanel() }
         }
@@ -218,7 +257,7 @@ struct AppActions {
     /// ⌘D. Con una sola sesión o con la ventana cerrada no hace nada.
     func toggleSplit() {
         guard windowIsVisible else { return }
-        window.paletteOpen = false
+        dismissOverlays()
         guard model.splitActionTitle != nil else { return }
         model.toggleSplit()
         if !model.isSplit { window.focusedPane = .primary }
@@ -235,7 +274,10 @@ struct AppActions {
             return
         }
         window.paletteOpen.toggle()
-        if window.paletteOpen { window.findOpen = false }
+        if window.paletteOpen {
+            window.findOpen = false
+            window.newSessionOpen = false
+        }
     }
 
     /// ⌘[ y ⌘].
@@ -257,8 +299,9 @@ struct AppActions {
             hasKeyWindow: key != nil
         ) {
         case .closeSession:
-            if window.paletteOpen {
+            if window.paletteOpen || window.newSessionOpen {
                 window.paletteOpen = false
+                window.newSessionOpen = false
                 return
             }
             guard let id = focusedID else { return }
@@ -285,6 +328,52 @@ struct AppActions {
         if id == focusedID { window.findOpen = false }
         model.close(id)
         if !model.isSplit { window.focusedPane = .primary }
+    }
+
+    // MARK: Shell auxiliar, prompts y worktrees
+
+    /// ⌘J: muestra u oculta la shell auxiliar de la sesión con foco.
+    func toggleAuxShell() {
+        guard windowIsVisible, let id = focusedID, let s = model.session(id), s.terminal != nil else { return }
+        dismissOverlays()
+        window.findOpen = false
+        model.toggleAuxShell(id)
+    }
+
+    func canSendPrompt(to session: SessionModel) -> Bool {
+        model.canSendPrompt(to: session)
+    }
+
+    /// Envía un prompt rápido de ⌘K a la sesión con foco.
+    func sendPrompt(_ text: String) {
+        dismissOverlays()
+        guard let id = focusedID else { return }
+        model.sendPrompt(text, to: id)
+    }
+
+    /// Abre la hoja para crear un worktree del repo de la sesión.
+    func newWorktree(from id: UUID) {
+        guard windowIsVisible else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.worktreeSource = id
+    }
+
+    /// Pide confirmación para cerrar la sesión y quitar su worktree.
+    func requestRemoveWorktree(_ id: UUID) {
+        guard windowIsVisible, model.session(id)?.git?.isLinkedWorktree == true else { return }
+        window.pendingWorktreeRemoval = id
+    }
+
+    func removeWorktree(_ id: UUID) {
+        guard windowIsVisible else { return }
+        if id == focusedID { window.findOpen = false }
+        let window = window
+        let model = model
+        Task { @MainActor in
+            if let error = await model.removeWorktree(id) { window.errorMessage = error }
+            if !model.isSplit { window.focusedPane = .primary }
+        }
     }
 
     func openInXcode(_ session: SessionModel) {
@@ -331,6 +420,8 @@ struct RootView: View {
         .overlay {
             if window.paletteOpen {
                 CommandPalette(model: model, actions: actions)
+            } else if window.newSessionOpen {
+                NewSessionPalette(model: model, actions: actions)
             }
         }
         .ignoresSafeArea(.container, edges: .top)
@@ -373,6 +464,43 @@ struct RootView: View {
                 initial: model.claudeArguments(for: session.id) ?? "",
                 onSave: { model.setClaudeArguments($0, for: session.id) }
             )
+        }
+        .sheet(item: Binding(
+            get: { window.worktreeSource.flatMap(model.session) },
+            set: { if $0 == nil { window.worktreeSource = nil } }
+        )) { session in
+            WorktreeSheet(session: session) { branch in
+                let created = await model.createWorktree(from: session.id, branch: branch)
+                if created == nil { window.focusedPane = .primary }
+                return created
+            }
+        }
+        .alert(
+            "¿Eliminar el worktree?",
+            isPresented: Binding(
+                get: { window.pendingWorktreeRemoval != nil },
+                set: { if !$0 { window.pendingWorktreeRemoval = nil } }
+            ),
+            presenting: window.pendingWorktreeRemoval.flatMap(model.session)
+        ) { session in
+            Button("Cerrar y eliminar", role: .destructive) {
+                actions.removeWorktree(session.id)
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { session in
+            Text("Se cerrará la sesión y se borrará la carpeta \(session.record.path). La rama \(session.git?.branch ?? "") se conserva. Si hay cambios sin commitear, git no lo permitirá.")
+        }
+        .alert(
+            "No se ha podido completar",
+            isPresented: Binding(
+                get: { window.errorMessage != nil },
+                set: { if !$0 { window.errorMessage = nil } }
+            ),
+            presenting: window.errorMessage
+        ) { _ in
+            Button("Aceptar", role: .cancel) {}
+        } message: { message in
+            Text(message)
         }
     }
 }

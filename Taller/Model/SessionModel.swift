@@ -14,6 +14,12 @@ final class SessionModel: Identifiable {
     var git: GitInfo?
     /// `nil` hasta que se lanza.
     var terminal: TerminalSession?
+    /// Shell auxiliar (⌘J) en la misma carpeta, debajo de Claude Code. `nil` hasta abrirla y
+    /// cuando su shell termina; oculta (`auxVisible == false`) sigue viva.
+    var auxTerminal: TerminalSession?
+    var auxVisible = false
+    /// Dentro del panel, el teclado lo tiene la shell auxiliar y no Claude Code.
+    var auxFocused = false
     /// La carpeta del repo no existía la última vez que se intentó lanzar.
     var folderMissing = false
     /// La shell de la terminal ha terminado: la terminal está muerta y hay que reabrirla.
@@ -25,6 +31,20 @@ final class SessionModel: Identifiable {
     var tokenUsage: TokenUsage?
     /// Lo que ocupa ahora la conversación (contexto de la última respuesta).
     var contextTokens: Int?
+    /// Contexto respecto a la ventana del modelo; `nil` sin datos de tokens.
+    var contextGauge: ContextGauge? {
+        contextTokens.map { ContextGauge(context: $0, window: compactWindow ?? Self.contextWindow) }
+    }
+    /// Ventana de auto-compactado de Claude Code para el modelo de la conversación (de
+    /// `~/.claude/settings.json`); `nil` si no hay: se usa la de Ajustes.
+    var compactWindow: Int?
+
+    /// Clave de UserDefaults de la ventana de contexto (200k o 1M).
+    static let contextWindowKey = "contextWindow"
+    static var contextWindow: Int {
+        let stored = UserDefaults.standard.integer(forKey: contextWindowKey)
+        return stored > 0 ? stored : ContextGauge.standardWindow
+    }
 
     /// Lector incremental del transcript; cambia si cambia la ruta (otra conversación).
     @ObservationIgnored var usageReader: TranscriptUsageReader?
@@ -41,10 +61,13 @@ final class SessionModel: Identifiable {
 
     nonisolated var id: UUID { record.id }
 
-    var displayName: String { (record.path as NSString).lastPathComponent }
+    /// Nombre de la carpeta y, si hay otra sesión de la misma antes en la lista, ` · N`. Lo
+    /// mantiene `AppModel.refreshNames()`.
+    var displayName: String
 
     init(record: SessionRecord, launchMode: LaunchMode) {
         self.record = record
         self.launchMode = launchMode
+        self.displayName = (record.path as NSString).lastPathComponent
     }
 }

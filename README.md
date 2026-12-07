@@ -23,20 +23,40 @@ Tests de la lógica: `swift test --package-path Packages/TallerCore`.
 
 | Atajo | Qué hace |
 |---|---|
-| ⌘N | Nueva sesión en una carpeta |
+| ⌘N | Nueva sesión: buscador con tus recientes y las carpetas de `~/Desarrollo` (↵ abre, ⌘↵ en un worktree, "Otra carpeta…" abre el Finder) |
 | ⌘1…⌘9 | Ir a la sesión N |
 | ⌘K | Buscador de sesiones y acciones |
 | ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
 | ⌘D | Dividir pantalla (⌘[ ⌘] o ⌘⌥← ⌘⌥→ cambian de panel) |
+| ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
 
+- **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
+  misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
+  retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.
 - **Grupo "Necesitan tu atención"**: cada sesión muestra desde cuándo espera ("· hace 4 min").
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
   `--model opus`). Se añaden tal cual a la orden `claude` y se aplican la próxima vez que se abra.
-- **Tokens**: la barra superior muestra el contexto actual de la conversación; la ayuda da el
-  desglose (entrada, salida, caché). Se lee del transcript local de Claude Code, solo lectura.
+- **Contexto**: la barra superior muestra el % de la ventana de contexto que ocupa la
+  conversación, en amarillo desde el 50 %, naranja desde el 70 % y rojo desde el 85 %; desde el
+  70 % también sale en la fila de la barra lateral. La ayuda da el desglose de tokens (entrada,
+  salida, caché). Se lee del transcript local de Claude Code, solo lectura. La ventana (200k o 1M)
+  se elige en Ajustes; si una conversación pasa de 200k se cuenta sobre 1M.
+- **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
+- **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
+  por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
+- **Shell auxiliar (⌘J)**: una shell normal en la carpeta de la sesión, debajo de Claude Code,
+  para tests o git. Ocultarla no la cierra; se cierra con la sesión o con `exit`. Un clic elige
+  qué terminal tiene el teclado.
+- **Prompts rápidos (⌘K)**: con Claude Code abierto, ⌘K ofrece enviar `/compact`, `/clear`,
+  `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
+- **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o
+  ⌘K) crea `git worktree add` en una carpeta hermana (`ACME2` + `feat/login` →
+  `ACME2-feat-login`), con la rama nueva desde la actual si no existe, y abre una sesión en él
+  con los mismos argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
+  hace `git worktree remove` (git se niega si hay cambios sin commitear; la rama se conserva).
 - **Apariencia** (Ajustes): oscura (por defecto), clara o la del sistema.
 - **Registro de errores**: `~/Library/Application Support/Taller/taller.log` (Ajustes › Mostrar en
   Finder). Solo local; rota a `taller.log.1` al pasar de 512 KB.
@@ -45,6 +65,12 @@ Tests de la lógica: `swift test --package-path Packages/TallerCore`.
 - **Cerrar una sesión** mata todos los procesos de la terminal, también los que se separaron con
   `setsid()` mientras sigan colgando de ella. Lo que se desliga del todo (un demonio con doble
   `fork`) queda fuera.
+
+## Icono
+
+`Taller/Assets.xcassets/AppIcon.appiconset` se genera con `swift scripts/make-icon.swift`
+(ventanas de terminal superpuestas, dibujadas con CoreGraphics). Para cambiarlo, edita el script y
+vuelve a ejecutarlo.
 
 ## Plugin de SwiftTerm (confianza)
 

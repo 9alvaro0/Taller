@@ -12,19 +12,37 @@ struct CommandPalette: View {
     @State private var keyMonitor = PaletteKeyMonitor()
     @FocusState private var fieldFocused: Bool
 
-    private static let newSessionTitle = "Nueva sesión en otro repo…"
+    private static let newSessionTitle = "Nueva sesión…"
 
     private enum Entry: Identifiable {
         case session(SessionModel)
         case newSession
         case split
+        case worktree
+        case prompt(text: String, title: String?)
 
         var id: String {
             switch self {
             case .session(let s): s.id.uuidString
             case .newSession: "nueva-sesion"
             case .split: "dividir"
+            case .worktree: "worktree"
+            case .prompt(let text, _): "prompt-" + text
             }
+        }
+    }
+
+    private static let worktreeTitle = "Nueva sesión en un worktree…"
+
+    /// Prompts que se pueden enviar ahora: hace falta Claude Code abierto en la sesión con foco.
+    private var promptEntries: [Entry] {
+        guard let s = actions.focused, actions.canSendPrompt(to: s) else { return [] }
+        let user = QuickPrompts.parse(UserDefaults.standard.string(forKey: QuickPrompts.key) ?? "")
+        let all: [Entry] = QuickPrompts.builtIn.map { Entry.prompt(text: $0.command, title: $0.title) }
+            + user.map { Entry.prompt(text: $0, title: nil) }
+        return all.filter { entry in
+            guard case .prompt(let text, let title) = entry else { return false }
+            return PaletteSearch.matches(query, fields: [text, title ?? ""])
         }
     }
 
@@ -43,10 +61,13 @@ struct CommandPalette: View {
         if PaletteSearch.matches(query, fields: [Self.newSessionTitle]) { result.append(.newSession) }
         // Sin acción de dividir con una sola sesión; ya dividida, "Quitar pantalla dividida".
         if let title = model.splitActionTitle, PaletteSearch.matches(query, fields: [title]) { result.append(.split) }
+        if actions.focused?.git != nil, PaletteSearch.matches(query, fields: [Self.worktreeTitle, "worktree"]) {
+            result.append(.worktree)
+        }
         return result
     }
 
-    private var entries: [Entry] { sessionEntries + actionEntries }
+    private var entries: [Entry] { sessionEntries + actionEntries + promptEntries }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -61,7 +82,7 @@ struct CommandPalette: View {
         }
         .onAppear {
             fieldFocused = true
-            keyMonitor.start(window: NSApp.keyWindow ?? NSApp.mainWindow, handle)
+            keyMonitor.start(window: actions.window.mainWindowRef ?? NSApp.keyWindow, handle)
         }
         .onDisappear { keyMonitor.stop() }
         .onChange(of: query) { _, _ in highlighted = entries.isEmpty ? nil : 0 }
@@ -122,6 +143,7 @@ struct CommandPalette: View {
     private var list: some View {
         let sessions = sessionEntries
         let actionsList = actionEntries
+        let prompts = promptEntries
         VStack(alignment: .leading, spacing: 0) {
             if !sessions.isEmpty {
                 sectionTitle("Sesiones abiertas")
@@ -136,7 +158,14 @@ struct CommandPalette: View {
                     row(entry, index: sessions.count + index)
                 }
             }
-            if sessions.isEmpty && actionsList.isEmpty {
+            if !prompts.isEmpty {
+                sectionTitle("Enviar a \(actions.focused?.displayName ?? "la sesión")")
+                    .padding(.top, sessions.isEmpty && actionsList.isEmpty ? 0 : 4)
+                ForEach(Array(prompts.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: sessions.count + actionsList.count + index)
+                }
+            }
+            if sessions.isEmpty && actionsList.isEmpty && prompts.isEmpty {
                 Text("Sin resultados")
                     .font(Theme.chrome(13))
                     .foregroundStyle(Theme.tertiaryText)
@@ -202,6 +231,25 @@ struct CommandPalette: View {
             actionRow(Self.newSessionTitle, shortcut: "⌘N")
         case .split:
             actionRow(model.splitActionTitle ?? "", shortcut: "⌘D")
+        case .worktree:
+            actionRow(Self.worktreeTitle, shortcut: "")
+        case .prompt(let text, let title):
+            Image(systemName: "arrow.turn.down.left")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.mutedText)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Theme.mono(13))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
+            if let title {
+                Text(title)
+                    .font(Theme.chrome(12))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+            }
         }
     }
 
@@ -224,7 +272,7 @@ struct CommandPalette: View {
             highlighted = PaletteSearch.step(from: highlighted, by: -1, count: entries.count)
         case .down:
             highlighted = PaletteSearch.step(from: highlighted, by: 1, count: entries.count)
-        case .enter:
+        case .enter, .commandEnter:
             let list = entries
             if let highlighted, list.indices.contains(highlighted) {
                 activate(list[highlighted])
@@ -242,6 +290,9 @@ struct CommandPalette: View {
         case .session(let s): actions.select(s.id)
         case .newSession: actions.newSession()
         case .split: actions.toggleSplit()
+        case .worktree:
+            if let id = actions.focusedID { actions.newWorktree(from: id) }
+        case .prompt(let text, _): actions.sendPrompt(text)
         }
     }
 
@@ -254,7 +305,7 @@ struct CommandPalette: View {
 /// quedaría con las flechas y el escape antes de que llegaran a SwiftUI.
 @MainActor
 final class PaletteKeyMonitor {
-    enum Key { case up, down, enter, escape }
+    enum Key { case up, down, enter, commandEnter, escape }
 
     private var monitor: Any?
 
@@ -283,6 +334,7 @@ final class PaletteKeyMonitor {
 
     private static func key(for event: NSEvent) -> Key? {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if flags == .command, event.keyCode == 36 || event.keyCode == 76 { return .commandEnter }
         guard flags.isEmpty else { return nil }
         switch event.keyCode {
         case 126: return .up

@@ -22,12 +22,12 @@ struct SidebarView: View {
             Color.clear.frame(height: Theme.trafficLightsHeight)
 
             searchButton
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 10)
+                .padding(.top, 2)
+                .padding(.bottom, 14)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     let attention = model.attention
                     if !attention.isEmpty {
                         group(title: "Necesitan tu atención", count: attention.count, titleColor: Theme.attentionTitle,
@@ -36,11 +36,11 @@ struct SidebarView: View {
                     let others = model.others
                     if !others.isEmpty {
                         // Solo se reordena aquí; el orden de fondo (y los atajos) es el de la lista completa.
-                        group(title: "Sesiones", count: nil, titleColor: Theme.secondaryText,
+                        group(title: "Sesiones", count: nil, titleColor: Theme.tertiaryText,
                               sessions: others, reorderable: true)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .padding(.bottom, 12)
             }
@@ -52,24 +52,25 @@ struct SidebarView: View {
             PlayerCard(player: player)
             footer
         }
-        .background(Theme.sidebar)
+        .background(VisualEffectBackground(material: .sidebar))
     }
 
     private var searchButton: some View {
         Button(action: actions.togglePalette) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
-                Text("Ir a sesión…")
+                    .font(.system(size: 11, weight: .medium))
+                Text("Buscar")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                ShortcutBadge(text: "⌘K")
+                Text("⌘K")
+                    .font(Theme.chrome(11))
+                    .foregroundStyle(Theme.mutedText)
             }
             .font(Theme.chrome(13))
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(Theme.searchBackground, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlBorder))
+            .foregroundStyle(Theme.tertiaryText)
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(Theme.quietFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -77,25 +78,21 @@ struct SidebarView: View {
     }
 
     private func group(title: String, count: Int?, titleColor: Color, sessions: [SessionModel], reorderable: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
                 Text(title)
                 if let count {
                     Text("\(count)")
-                        .font(Theme.chrome(11))
-                        .frame(minWidth: 18, minHeight: 18)
-                        .background(Theme.attentionBadge, in: Capsule())
-                    Spacer(minLength: 0)
-                    // Solo en el grupo de atención: atajo para saltar a la siguiente.
-                    Text("⌘⇧A")
-                        .font(Theme.mono(11))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.mutedText)
-                        .help("Ir a la siguiente que espera respuesta ⌘⇧A")
                 }
             }
-            .font(Theme.chrome(12, .medium))
+            .font(Theme.chrome(11, .semibold))
             .foregroundStyle(titleColor)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 4)
+            // Solo el grupo de atención tiene contador: su atajo va en la ayuda.
+            .help(count == nil ? "" : "Ir a la siguiente que espera respuesta ⌘⇧A")
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
@@ -190,21 +187,18 @@ struct SidebarView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             Button(action: actions.newSession) {
-                HStack(spacing: 8) {
+                HStack(spacing: 7) {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .medium))
                     Text("Nueva sesión")
-                        .font(Theme.chrome(13, .medium))
-                    Text("⌘N")
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.tertiaryText)
+                        .font(Theme.chrome(13))
                 }
-                .foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(Theme.footerButtonBackground, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlBorder))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 28)
                 .contentShape(Rectangle())
+                .hoverHighlight()
             }
             .buttonStyle(.plain)
             .help("Nueva sesión ⌘N")
@@ -212,18 +206,18 @@ struct SidebarView: View {
 
             SettingsLink {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.footerButtonBackground, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlBorder))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
+                    .hoverHighlight()
             }
             .buttonStyle(.plain)
             .help("Ajustes")
             .accessibilityLabel("Ajustes")
         }
-        .padding(12)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.border).frame(height: 1)
         }
