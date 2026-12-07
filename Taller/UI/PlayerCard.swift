@@ -175,7 +175,8 @@ struct PlayerCard: View {
             HStack(spacing: 8) {
                 Text(PlaybackTime.format(position))
                 SeekBar(fraction: fraction, palette: palette,
-                        onChange: player.updateSeek(fraction:), onEnd: player.endSeek(fraction:))
+                        onChange: player.updateSeek(fraction:), onEnd: player.endSeek(fraction:),
+                        onCancel: player.cancelSeek)
                 Text(PlaybackTime.format(track.duration))
             }
             .font(Theme.mono(10.5))
@@ -236,6 +237,10 @@ private struct SeekBar: View {
     let palette: CardPalette
     let onChange: (Double) -> Void
     let onEnd: (Double) -> Void
+    let onCancel: () -> Void
+
+    /// Vuelve a `false` al terminar el gesto, también si se cancela sin `onEnded`.
+    @GestureState private var dragging = false
 
     var body: some View {
         GeometryReader { geo in
@@ -253,11 +258,16 @@ private struct SeekBar: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($dragging) { _, state, _ in state = true }
                     .onChanged { onChange($0.location.x / width) }
                     .onEnded { onEnd($0.location.x / width) }
             )
         }
         .frame(height: 14)
+        // Tras `onEnded` no queda arrastre y esto no hace nada; si el gesto se canceló, lo cierra.
+        .onChange(of: dragging) { _, isDragging in
+            if !isDragging { onCancel() }
+        }
     }
 }
 

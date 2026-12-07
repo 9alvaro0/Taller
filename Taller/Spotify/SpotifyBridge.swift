@@ -18,9 +18,10 @@ enum SpotifyCommand: Sendable {
 final class SpotifyBridge: @unchecked Sendable {
     static let bundleID = "com.spotify.client"
 
-    /// Spotify está abierto ahora mismo.
+    /// Spotify está abierto ahora mismo (y no cerrándose). Es una primera criba: los scripts de
+    /// `SpotifyScripts` vuelven a comprobarlo en el momento de ejecutarse.
     static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains { !$0.isTerminated }
     }
 
     private let queue = DispatchQueue(label: "local.taller.spotify", qos: .userInitiated)
@@ -52,50 +53,28 @@ final class SpotifyBridge: @unchecked Sendable {
 
     // MARK: Consultas
 
-    private static let snapshotSource = """
-        set sep to character id 31
-        tell application "Spotify"
-            set st to player state as string
-            set p to player position as string
-            if st is "stopped" then return st & sep & p
-            set t to current track
-            return st & sep & p & sep & (id of t) & sep & (name of t) & sep & (artist of t) & sep & ¬
-                (album of t) & sep & ((duration of t) as string) & sep & (artwork url of t)
-        end tell
-        """
-
-    private static let positionSource = """
-        tell application "Spotify" to return player position as string
-        """
-
     /// Consulta completa: estado, posición y pista.
     func snapshot() async -> SpotifySnapshot? {
         await run {
-            self.execute(Self.snapshotSource).flatMap(SpotifySnapshot.parse)
+            self.execute(SpotifyScripts.snapshot).flatMap(SpotifySnapshot.parse)
         }
     }
 
     /// Solo la posición, en segundos.
     func position() async -> Double? {
         await run {
-            self.execute(Self.positionSource).flatMap(SpotifySnapshot.number)
+            self.execute(SpotifyScripts.position).flatMap(SpotifySnapshot.number)
         }
     }
 
     // MARK: Órdenes
 
     func send(_ command: SpotifyCommand) async {
-        let source: String
-        switch command {
-        case .playPause:
-            source = #"tell application "Spotify" to playpause"#
-        case .next:
-            source = #"tell application "Spotify" to next track"#
-        case .previous:
-            source = #"tell application "Spotify" to previous track"#
-        case .seek(let seconds):
-            let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), max(seconds, 0))
-            source = #"tell application "Spotify" to set player position to "# + value
+        let source = switch command {
+        case .playPause: SpotifyScripts.playPause
+        case .next: SpotifyScripts.next
+        case .previous: SpotifyScripts.previous
+        case .seek(let seconds): SpotifyScripts.seek(to: seconds)
         }
         // El de seek cambia con cada valor: no se guarda compilado.
         let cache: Bool

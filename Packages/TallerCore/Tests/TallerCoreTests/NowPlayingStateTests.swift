@@ -61,6 +61,29 @@ import Testing
         #expect(s.position(at: t2) == 47)
     }
 
+    @Test func cambioDePistaCancelaElArrastre() {
+        var s = connected(.playing, position: 10, track: track())
+        s.updateSeek(fraction: 0.5)
+        s.apply(SpotifySnapshot(state: .playing, position: 2, track: track(id: "2")), at: t0)
+        #expect(!s.isSeeking)
+        #expect(s.position(at: t0) == 2)
+    }
+
+    @Test func mismaPistaMantieneElArrastre() {
+        var s = connected(.playing, position: 10, track: track())
+        s.updateSeek(fraction: 0.5)
+        s.apply(SpotifySnapshot(state: .playing, position: 11, track: track()), at: t0)
+        #expect(s.isSeeking)
+    }
+
+    @Test func cancelarArrastre() {
+        var s = connected(.playing, position: 10, track: track())
+        s.updateSeek(fraction: 0.5)
+        s.cancelSeek()
+        #expect(!s.isSeeking)
+        #expect(s.position(at: t0) == 10)
+    }
+
     @Test func perderConexionBorraLaPista() {
         for availability in [PlayerAvailability.notRunning, .denied, .notConnected] {
             var s = connected(.playing, position: 10, track: track())

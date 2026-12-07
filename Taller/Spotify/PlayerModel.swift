@@ -85,6 +85,13 @@ final class PlayerModel {
         send(.seek(seconds))
     }
 
+    /// El gesto se canceló sin soltar: la barra vuelve a la posición real.
+    func cancelSeek() {
+        guard state.isSeeking else { return }
+        state.cancelSeek()
+        updatePolling()
+    }
+
     /// Avanza o retrocede `seconds` (acción ajustable de accesibilidad).
     func skip(by seconds: Double) {
         guard let duration = state.track?.duration else { return }

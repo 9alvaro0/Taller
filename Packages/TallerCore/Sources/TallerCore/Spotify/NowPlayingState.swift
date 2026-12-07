@@ -61,6 +61,9 @@ public struct NowPlayingState: Equatable, Sendable {
     /// Ignorada si no hay conexión: la disponibilidad manda sobre lo que llegue tarde.
     public mutating func apply(_ s: SpotifySnapshot, at date: Date) {
         guard availability == .connected else { return }
+        // Otra canción: un arrastre a medias ya no tiene sentido (el gesto puede no terminar).
+        let newTrack = s.state == .stopped ? nil : s.track
+        if newTrack?.id != track?.id { seekPosition = nil }
         state = s.state
         track = s.state == .stopped ? nil : s.track
         anchorPosition = s.position
@@ -82,6 +85,11 @@ public struct NowPlayingState: Equatable, Sendable {
         seekPosition = nil
         applyPosition(seconds, at: date)
         return seconds
+    }
+
+    /// El gesto de arrastre se canceló sin terminar: se vuelve a la posición real.
+    public mutating func cancelSeek() {
+        seekPosition = nil
     }
 
     public func position(at date: Date) -> Double {

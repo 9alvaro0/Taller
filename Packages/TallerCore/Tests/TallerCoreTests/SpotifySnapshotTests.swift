@@ -50,6 +50,18 @@ import Testing
         #expect(SpotifySnapshot.parse(raw("playing", "x", "id", "n", "a", "b", "1", "")) == nil)
     }
 
+    /// Salida real de `SpotifyScripts.snapshot` con Spotify en un Mac en español (coma decimal).
+    @Test func salidaRealDeSpotify() throws {
+        let s = try #require(SpotifySnapshot.parse(raw(
+            "paused", "33,692001342773", "spotify:track:6jYiHr12NVKLzn0X7K8aSK", "FOCUS", "Hearts2Hearts",
+            "FOCUS - The 1st Mini Album", "175052",
+            "https://i.scdn.co/image/ab67616d0000b2737c887828b1a67202f0219857")))
+        #expect(s.state == .paused)
+        #expect(abs(s.position - 33.692) < 0.001)
+        #expect(s.track?.duration == 175.052)
+        #expect(s.track.flatMap { $0.artworkURL }.map(ArtworkPolicy.allows) == true)
+    }
+
     @Test func saltoDeLineaFinal() throws {
         let s = try #require(SpotifySnapshot.parse(raw("stopped", "0") + "\n"))
         #expect(s.state == .stopped)
