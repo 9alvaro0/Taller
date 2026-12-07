@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compila Taller en Release y la instala en /Applications/Taller.app.
+# Compila Taller en Release y la instala en /Applications/Taller.app (o en ~/Applications si
+# /Applications no es escribible).
 # No reemplaza una Taller abierta y, si algo falla, deja la instalada como estaba.
 set -euo pipefail
 
@@ -36,8 +37,17 @@ if [[ ! -d "$built" ]]; then
     exit 1
 fi
 
-# TALLER_INSTALL_DIR solo para probar el script sin tocar /Applications.
-install_dir="${TALLER_INSTALL_DIR:-/Applications}"
+# /Applications si se puede escribir en ella (usuario administrador); si no, ~/Applications,
+# que no necesita permisos y macOS trata igual (Spotlight, Launchpad, Dock).
+# TALLER_INSTALL_DIR solo para probar el script sin tocar ninguna de las dos.
+if [[ -n "${TALLER_INSTALL_DIR:-}" ]]; then
+    install_dir="$TALLER_INSTALL_DIR"
+elif [[ -w /Applications ]]; then
+    install_dir="/Applications"
+else
+    install_dir="$HOME/Applications"
+    mkdir -p "$install_dir"
+fi
 target="$install_dir/Taller.app"
 staging="$install_dir/Taller.app.nueva"
 # La compilación tarda minutos: puede que se haya abierto entretanto.

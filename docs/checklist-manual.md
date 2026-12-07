@@ -5,8 +5,9 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 ## Instalación
 
-- [ ] `scripts/install.sh` con Taller abierta: avisa y no toca `/Applications/Taller.app`.
-- [ ] Con Taller cerrada: instala y dice la versión; `/Applications/Taller.app` arranca.
+- [ ] `scripts/install.sh` con Taller abierta: avisa y no toca la app instalada.
+- [ ] Con Taller cerrada: instala, dice dónde (`/Applications` o `~/Applications`) y la versión, y esa app arranca.
+- [ ] Tras arrancarla, `~/Library/Application Support/Taller/claude-settings.json` apunta al `taller-hook` de la app instalada.
 
 ## Sesiones y estado
 

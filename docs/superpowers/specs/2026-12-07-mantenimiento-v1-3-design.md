@@ -48,7 +48,9 @@ se instala en `/Applications`, así que no se usa a diario y los fallos tardan e
   `xcodebuild … build` deben pasar antes y después; además una pasada de la checklist manual.
 - **`install.sh`:** `set -euo pipefail`; `xcodegen generate`; `xcodebuild -configuration Release`
   con `-derivedDataPath build/release`; si `pgrep -x Taller` encuentra la app abierta, avisa y sale
-  sin copiar; si no, sustituye `/Applications/Taller.app` (con `ditto`). No usa `sudo`. Mensajes en
+  sin copiar; si no, sustituye `/Applications/Taller.app` (con `ditto`), o `~/Applications/Taller.app`
+  si `/Applications` no es escribible (usuario sin permisos de administrador, decidido con el
+  usuario tras probarlo en el portátil del trabajo). No usa `sudo`. Mensajes en
   español. Se documenta en el README.
 - **Checklist:** un fichero con secciones por área (sesiones y estado, hooks y notificaciones,
   terminal y ⌘F/⌘J, worktrees, git, contexto/tokens, Dock, Spotify, ajustes y apariencia), casillas
