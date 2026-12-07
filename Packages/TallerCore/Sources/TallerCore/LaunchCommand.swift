@@ -6,6 +6,11 @@ public enum LaunchMode: Sendable {
 
 /// Construye el comando que se ejecuta con `$SHELL -l -i -c "<command>"`.
 public enum LaunchCommand {
+    /// Si el comando de `make(record:mode:settingsPath:)` arranca Claude Code (y no solo la shell).
+    public static func launchesClaude(record: SessionRecord, mode: LaunchMode) -> Bool {
+        mode == .fresh || record.claudeWasRunning
+    }
+
     public static func make(record: SessionRecord, mode: LaunchMode, settingsPath: String) -> String {
         let shell = #"exec "$SHELL" -l"#
         let settings = ClaudeSettings.shellQuote(settingsPath)

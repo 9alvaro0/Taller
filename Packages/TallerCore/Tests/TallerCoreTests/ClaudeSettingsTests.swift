@@ -9,11 +9,11 @@ import Testing
         return entries.flatMap { ($0["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String } }
     }
 
-    @Test func tieneLasSeisClavesDeEvento() {
+    @Test func tieneLasSieteClavesDeEvento() {
         let settings = ClaudeSettings.tallerHooks(hookPath: "/x/taller-hook")
         let hooks = settings["hooks"] as? [String: Any]
         #expect(Set(hooks?.keys.map { $0 } ?? []) == Set(ClaudeSettings.hookEvents))
-        #expect(ClaudeSettings.hookEvents.count == 6)
+        #expect(ClaudeSettings.hookEvents.count == 7)
     }
 
     @Test func matcherSoloEnPreYPostToolUse() {
@@ -77,7 +77,7 @@ import Testing
         let data = try Data(contentsOf: url)
         let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let hooks = obj?["hooks"] as? [String: Any]
-        #expect(hooks?.count == 6)
+        #expect(hooks?.count == 7)
         #expect(commands(obj ?? [:], event: "SessionStart") == ["'/a b/taller-hook' SessionStart"])
 
         // Sobrescribir funciona.

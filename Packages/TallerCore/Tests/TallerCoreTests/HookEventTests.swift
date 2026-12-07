@@ -58,6 +58,7 @@ import Testing
         #expect(HookEvent.parse(event: "UserPromptSubmit", payload: data("{}")) == .userPromptSubmit)
         #expect(HookEvent.parse(event: "PostToolUse", payload: data("{}")) == .postToolUse)
         #expect(HookEvent.parse(event: "Stop", payload: data("{}")) == .stop)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"prompt_input_exit"}"#)) == .processExited)
     }
 
     @Test func parseUnknownAndBroken() {

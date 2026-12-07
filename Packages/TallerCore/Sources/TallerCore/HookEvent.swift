@@ -53,6 +53,9 @@ public enum HookEvent: Equatable, Sendable {
             return .notification(message: message, isIdleReminder: idle)
         case "Stop":
             return .stop
+        case "SessionEnd":
+            // Claude Code ha terminado (p. ej. `/exit`) aunque la shell siga viva.
+            return .processExited
         default:
             return nil
         }
