@@ -21,6 +21,7 @@ struct SessionRow: View {
             }
         }
         .buttonStyle(.plain)
+        .help(helpText)
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
@@ -33,6 +34,18 @@ struct SessionRow: View {
                 Button("Cerrar y eliminar worktree…") { actions.requestRemoveWorktree(session.id) }
             }
         }
+    }
+
+    /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
+    private var helpText: String {
+        var lines: [String] = []
+        if let title = SessionText.topic(title: session.conversationTitle, lastPrompt: nil) {
+            lines.append(title)
+        }
+        if let prompt = SessionText.topic(title: nil, lastPrompt: session.lastPrompt) {
+            lines.append("Último prompt: \(prompt)")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func activityText(now: Date) -> String {
@@ -66,6 +79,13 @@ struct SessionRow: View {
                             .foregroundStyle(Theme.mutedText)
                             .opacity(hovering ? 1 : 0)
                     }
+                }
+                if let topic = session.topic {
+                    Text(topic)
+                        .font(Theme.chrome(12))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
                 if let git = session.git {
                     HStack(spacing: 6) {
@@ -119,6 +139,7 @@ struct SessionRow: View {
 
     private func accessibilityText(activity: String) -> String {
         var parts = [session.displayName]
+        if let topic = session.topic { parts.append(topic) }
         if let git = session.git {
             parts.append(git.isLinkedWorktree ? "worktree en la rama \(git.branch)" : "rama \(git.branch)")
             if git.files > 0 { parts.append("cambios sin commitear") }
