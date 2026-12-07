@@ -20,6 +20,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 
     private let terminalView: TallerTerminalView
     private var started = false
+    private var exitNotified = false
 
     static let backgroundColor = NSColor(srgbRed: 0x0E / 255, green: 0x0F / 255, blue: 0x11 / 255, alpha: 1)
     static let foregroundColor = NSColor(srgbRed: 0xCF / 255, green: 0xD2 / 255, blue: 0xD6 / 255, alpha: 1)
@@ -34,8 +35,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         self.view = terminalView
 
         terminalView.optionAsMetaKey = true
-        terminalView.font = NSFont(name: "JetBrains Mono", size: Self.fontSize)
-            ?? NSFont.monospacedSystemFont(ofSize: Self.fontSize, weight: .regular)
+        terminalView.font = Self.terminalFont()
         terminalView.nativeBackgroundColor = Self.backgroundColor
         terminalView.nativeForegroundColor = Self.foregroundColor
         terminalView.processDelegate = self
@@ -76,7 +76,30 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
+        notifyExit()
+    }
+
+    /// SwiftTerm no envía `processTerminated` tras un fallo de arranque, así que se
+    /// trata como una salida para que la sesión no se quede colgada.
+    func processFailedToStart(source: TerminalView, error: LocalProcessError) {
+        notifyExit()
+    }
+
+    private func notifyExit() {
+        guard !exitNotified else { return }
+        exitNotified = true
         onProcessExit?()
+    }
+
+    /// JetBrains Mono (nombre PostScript, luego familia) o, si no está, SF Mono.
+    private static func terminalFont() -> NSFont {
+        if let font = NSFont(name: "JetBrainsMono-Regular", size: fontSize) {
+            return font
+        }
+        if let font = NSFontManager.shared.font(withFamily: "JetBrains Mono", traits: [], weight: 5, size: fontSize) {
+            return font
+        }
+        return NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
 }
 
@@ -138,7 +161,8 @@ final class TallerTerminalView: LocalProcessTerminalView {
         guard event.window === window, isKeyTarget else { return event }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let isReturn = event.keyCode == 36 || event.keyCode == 76 // Return, Enter del teclado numérico
-        if isReturn && flags == .shift {
+        // Durante una composición de IME el ↵ lo gestiona el método de entrada.
+        if isReturn && flags == .shift && !hasMarkedText() {
             onKeypress?()
             send(txt: "\u{1b}\r")
             return nil
@@ -180,12 +204,7 @@ final class TallerTerminalView: LocalProcessTerminalView {
     // MARK: Enlaces
 
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        if let url = URL(string: request.link),
-           let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-            NSWorkspace.shared.open(url)
-        } else {
-            // Rutas y otros esquemas: la política de SwiftTerm comprueba y abre con NSWorkspace.
-            request.openDefault()
-        }
+        // La política de enlaces de SwiftTerm comprueba el destino y lo abre con NSWorkspace.
+        request.openDefault()
     }
 }
