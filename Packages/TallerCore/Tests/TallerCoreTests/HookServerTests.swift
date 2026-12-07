@@ -250,11 +250,11 @@ import Testing
     @Test func bucleConSocketInvalidoTerminaConFallo() throws {
         let wake = try makePipe()
         defer { close(wake.read); close(wake.write) }
-        // Un descriptor cerrado: poll devuelve POLLNVAL.
-        let dead = try makePipe()
-        close(dead.read); close(dead.write)
+        // Un descriptor que no está abierto (y que nadie cierra): poll devuelve POLLNVAL.
+        let unopened: Int32 = 9_999
+        try #require(fcntl(unopened, F_GETFD) == -1)
         let (_, cont) = AsyncStream<HookEnvelope>.makeStream()
-        let exit = HookServer.acceptLoop(listenFD: dead.read, wakeFD: wake.read, continuation: cont)
+        let exit = HookServer.acceptLoop(listenFD: unopened, wakeFD: wake.read, continuation: cont)
         guard case .failed(let reason) = exit else {
             Issue.record("Se esperaba .failed y llegó \(exit)")
             return
@@ -276,7 +276,8 @@ import Testing
     @Test func falloDelBucleAvisaYTerminaElStream() async throws {
         let wake = try makePipe()
         defer { close(wake.write) }
-        // Extremo de escritura de un pipe cuyo lector se cerró: poll da POLLERR sin POLLIN.
+        // Extremo de escritura de un pipe cuyo lector se cerró: `accept` falla con ENOTSOCK y el
+        // bucle termina con .failed (la rama POLLERR/POLLHUP/POLLNVAL la cubre bucleConSocketInvalido).
         // El bucle es dueño de `dead.write` (lo cierra); el test no lo cierra.
         let dead = try makePipe()
         close(dead.read)
@@ -300,22 +301,23 @@ import Testing
         #expect(fcntl(server.wakeWriteFD, F_GETNOSIGPIPE) == 1)
     }
 
-    private func openFDCount() -> Int {
-        (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+    private func isClosed(_ fd: Int32) -> Bool {
+        fcntl(fd, F_GETFD) == -1 && errno == EBADF
     }
 
-    @Test func crearYPararServidoresNoFiltraDescriptores() throws {
+    /// Determinista: comprueba solo los fds de cada servidor, no el recuento global del proceso
+    /// (otros tests abren y cierran fds en paralelo).
+    @Test func pararServidoresCierraTodosSusDescriptores() throws {
         let dir = try shortTempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        // Calentamiento: la primera vuelta puede abrir fds propios del runtime.
-        try HookServer(socketPath: dir + "/w.sock").stop()
-        let before = openFDCount()
         for i in 0..<8 {
             let server = try HookServer(socketPath: dir + "/s\(i).sock")
+            let fds = server.loopOwnedFDs + [server.wakeWriteFD]
+            #expect(fds.allSatisfy { !isClosed($0) })
             server.stop()
             server.stop()  // Un segundo stop no cierra nada más.
+            #expect(fds.allSatisfy { isClosed($0) })
         }
-        #expect(openFDCount() == before)
     }
 
     @Test func stopNormalNoAvisaDeFallo() async throws {

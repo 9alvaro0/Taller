@@ -16,6 +16,8 @@ public final class HookServer: @unchecked Sendable {
     private let continuation: AsyncStream<HookEnvelope>.Continuation
     /// Interno (no privado) para los tests.
     let wakeWriteFD: Int32
+    /// Los fds que posee el bucle (escucha y lectura del pipe); solo para comprobar en tests que se cierran.
+    let loopOwnedFDs: [Int32]
     private let loopDone = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var stopped = false
@@ -43,6 +45,7 @@ public final class HookServer: @unchecked Sendable {
         }
         for fd in pipeFDs { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
         let wakeRead = pipeFDs[0]
+        self.loopOwnedFDs = [listenFD, wakeRead]
         self.wakeWriteFD = pipeFDs[1]
         // Si el bucle ya cayó, el extremo de lectura está cerrado: el `write` de `stop()`
         // daría SIGPIPE y mataría la app. Con esto devuelve EPIPE y ya está.

@@ -1,3 +1,4 @@
+import AppKit
 import CoreTransferable
 import SwiftUI
 import UniformTypeIdentifiers
@@ -11,6 +12,8 @@ struct SidebarView: View {
     @State private var dropTarget: UUID?
     /// Fila que se está arrastrando (la última que empezó un arrastre).
     @State private var dragging: UUID?
+    /// Tarea que limpia `dragging` al soltar el botón; se cancela al empezar otro arrastre.
+    @State private var dragReset: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -139,8 +142,12 @@ struct SidebarView: View {
     private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
         dragging = session.id
         // Un arrastre cancelado no avisa: al soltar el botón se limpia, haya drop o no.
-        Task { @MainActor in
-            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        dragReset?.cancel()
+        dragReset = Task { @MainActor in
+            while NSEvent.pressedMouseButtons != 0 {
+                try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { return }
+            }
             dragging = nil
             dropTarget = nil
         }
