@@ -173,6 +173,7 @@ final class AppModel {
             self?.claudeExited(id)
         }
         s.terminal = terminal
+        // A propósito sin `setStatus`: es un reinicio por lanzamiento, no un evento, y no avisa.
         s.status = SessionLayout.statusAfterLaunch(
             launchesClaude: LaunchCommand.launchesClaude(record: record, mode: s.launchMode),
             now: Date()

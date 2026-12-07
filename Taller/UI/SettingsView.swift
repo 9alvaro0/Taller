@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage("notificationsEnabled") private var notificationsEnabled = true
-    @AppStorage("resumeOnReopen") private var resumeOnReopen = true
+    @AppStorage(Notifier.enabledKey) private var notificationsEnabled = true
+    @AppStorage(AppModel.resumeKey) private var resumeOnReopen = true
 
     var body: some View {
         Form {
