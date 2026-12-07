@@ -128,6 +128,11 @@ extension Color {
             opacity: 1
         )
     }
+
+    /// Color sRGB a partir de un `RGB` de TallerCore.
+    init(_ rgb: RGB) {
+        self.init(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: 1)
+    }
 }
 
 /// Icono cuadrado con las iniciales del repo.

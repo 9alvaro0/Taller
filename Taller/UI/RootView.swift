@@ -238,7 +238,7 @@ struct RootView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(model: model, actions: actions)
+            SidebarView(model: model, actions: actions, player: player)
                 .frame(width: Theme.sidebarWidth)
                 .overlay(alignment: .trailing) {
                     Rectangle().fill(Theme.border).frame(width: 1)
