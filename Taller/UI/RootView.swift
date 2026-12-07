@@ -9,8 +9,24 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
+
+    // MARK: ⌘F
+
+    enum FindStep { case up, down }
+    /// La barra de búsqueda está abierta sobre el panel con foco.
+    var findOpen = false
+    var findQuery = ""
+    /// ⌘G / ⌘⇧G desde el menú: la barra lo recoge y lo vuelve a poner a `nil`.
+    var findStep: FindStep?
+    /// Cambia para pedir que la barra (ya abierta) recupere el foco con ⌘F.
+    var findFocusRequest = 0
+    /// El campo de la barra tiene el teclado. Solo entonces lo pierde la terminal: con un clic
+    /// en la terminal el campo lo suelta y la terminal lo recupera, con la barra aún abierta.
+    var findFieldFocused = false
     /// Sesión que espera confirmación para cerrarse (está trabajando).
     var pendingClose: UUID?
+    /// Sesión cuyos argumentos de Claude Code se están editando (hoja abierta).
+    var editingArguments: UUID?
     /// La ventana principal está en pantalla. Solo para habilitar menús: las acciones
     /// comprueban `mainWindowIsVisible`, que mira la ventana en el momento.
     private(set) var isVisible = false
@@ -105,6 +121,8 @@ struct AppActions {
         model.select(id)
         window.focusedPane = .primary
         window.paletteOpen = false
+        // Al cambiar de sesión lo normal es escribirle a Claude, no seguir buscando.
+        window.findOpen = false
     }
 
     /// ⌘1…⌘9. Con la ventana cerrada, la vuelve a mostrar y luego selecciona.
@@ -117,6 +135,54 @@ struct AppActions {
     /// Con la ventana cerrada (botón rojo) las sesiones siguen vivas pero no se ven: nada
     /// que cierre o cambie lo que el usuario no ve debe actuar entonces.
     private var windowIsVisible: Bool { window.mainWindowIsVisible }
+
+    /// Abre la hoja de argumentos de Claude Code de la sesión.
+    func editArguments(_ id: UUID) {
+        guard windowIsVisible else { return }
+        window.paletteOpen = false
+        window.findOpen = false
+        window.editingArguments = id
+    }
+
+    /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
+    func openFind() {
+        guard windowIsVisible, focused?.terminal != nil else { return }
+        window.paletteOpen = false
+        if window.findOpen {
+            window.findFocusRequest &+= 1
+        } else {
+            window.findOpen = true
+        }
+    }
+
+    /// ⌘G (más arriba) y ⌘⇧G (más abajo). Abre la barra si estaba cerrada.
+    func findAgain(_ step: WindowState.FindStep) {
+        guard windowIsVisible, focused?.terminal != nil else { return }
+        if !window.findOpen {
+            openFind()
+            return
+        }
+        window.findStep = step
+    }
+
+    /// esc o la ✕ de la barra: la cierra y la terminal recupera el teclado.
+    func closeFind() {
+        window.findOpen = false
+    }
+
+    /// ⌘⇧A: salta a la siguiente sesión que espera respuesta (tras la del panel con foco).
+    /// Si está en el panel derecho, solo le da el foco; si no, la abre en el principal.
+    func selectNextWaiting() {
+        guard let id = model.nextWaiting(after: focusedID) else { return }
+        showWindowIfHidden()
+        window.paletteOpen = false
+        if model.isSplit && model.secondaryID == id {
+            window.findOpen = false
+            window.focusedPane = .secondary
+        } else {
+            select(id)
+        }
+    }
 
     /// Muestra la ventana si estaba cerrada. Devuelve `true` si estaba cerrada.
     @discardableResult
@@ -169,11 +235,14 @@ struct AppActions {
             return
         }
         window.paletteOpen.toggle()
+        if window.paletteOpen { window.findOpen = false }
     }
 
     /// ⌘[ y ⌘].
     func focus(_ pane: WindowState.Pane) {
         guard pane == .primary || model.isSplit else { return }
+        // La barra de búsqueda es del panel con foco: cambiar de panel la cierra.
+        if pane != window.focusedPane { window.findOpen = false }
         window.focusedPane = pane
     }
 
@@ -213,6 +282,7 @@ struct AppActions {
 
     func close(_ id: UUID) {
         guard windowIsVisible else { return }
+        if id == focusedID { window.findOpen = false }
         model.close(id)
         if !model.isSplit { window.focusedPane = .primary }
     }
@@ -264,7 +334,6 @@ struct RootView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .preferredColorScheme(.dark)
         .background(MainWindowAccessor(windowState: window))
         .onAppear {
             let open = openWindow
@@ -294,6 +363,16 @@ struct RootView: View {
             Button("Cancelar", role: .cancel) {}
         } message: { session in
             Text("Claude Code está trabajando en \(session.displayName). Si cierras la sesión, se detendrá.")
+        }
+        .sheet(item: Binding(
+            get: { window.editingArguments.flatMap(model.session) },
+            set: { if $0 == nil { window.editingArguments = nil } }
+        )) { session in
+            ArgumentsSheet(
+                session: session,
+                initial: model.claudeArguments(for: session.id) ?? "",
+                onSave: { model.setClaudeArguments($0, for: session.id) }
+            )
         }
     }
 }

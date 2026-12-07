@@ -19,6 +19,33 @@ O abrir `Taller.xcodeproj` en Xcode y ejecutar el esquema `Taller`.
 
 Tests de la lógica: `swift test --package-path Packages/TallerCore`.
 
+## Atajos y funciones
+
+| Atajo | Qué hace |
+|---|---|
+| ⌘N | Nueva sesión en una carpeta |
+| ⌘1…⌘9 | Ir a la sesión N |
+| ⌘K | Buscador de sesiones y acciones |
+| ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
+| ⌘D | Dividir pantalla (⌘[ ⌘] o ⌘⌥← ⌘⌥→ cambian de panel) |
+| ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
+| ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
+| ⌘W | Cerrar la sesión con foco |
+
+- **Grupo "Necesitan tu atención"**: cada sesión muestra desde cuándo espera ("· hace 4 min").
+- **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
+  `--model opus`). Se añaden tal cual a la orden `claude` y se aplican la próxima vez que se abra.
+- **Tokens**: la barra superior muestra el contexto actual de la conversación; la ayuda da el
+  desglose (entrada, salida, caché). Se lee del transcript local de Claude Code, solo lectura.
+- **Apariencia** (Ajustes): oscura (por defecto), clara o la del sistema.
+- **Registro de errores**: `~/Library/Application Support/Taller/taller.log` (Ajustes › Mostrar en
+  Finder). Solo local; rota a `taller.log.1` al pasar de 512 KB.
+- **Sesiones guardadas**: `sessions.json` deja la versión anterior en `sessions.json.bak`; si el
+  fichero se corrompe, Taller lo aparta y recupera esa copia.
+- **Cerrar una sesión** mata todos los procesos de la terminal, también los que se separaron con
+  `setsid()` mientras sigan colgando de ella. Lo que se desliga del todo (un demonio con doble
+  `fork`) queda fuera.
+
 ## Plugin de SwiftTerm (confianza)
 
 SwiftTerm incluye el plugin de build `SwiftTermBuildInfoPlugin`. La primera vez

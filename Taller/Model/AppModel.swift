@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import Observation
-import os
 import TallerCore
 
 /// Estado global de la app: sesiones, selección, pantalla dividida y conexión con los hooks.
@@ -40,11 +39,11 @@ final class AppModel {
     @ObservationIgnored private var loops: [Task<Void, Never>] = []
     @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var optionAsMeta = TerminalSession.optionAsMetaEnabled
+    @ObservationIgnored private var fontSize = TerminalSession.fontSize
 
     static let resumeKey = "resumeOnReopen"
     @ObservationIgnored private let notifier = Notifier()
 
-    private static let log = Logger(subsystem: "local.taller.app", category: "AppModel")
 
     init(supportURL: URL = AppModel.defaultSupportURL()) {
         self.supportURL = supportURL
@@ -55,14 +54,14 @@ final class AppModel {
             // Si ya existía, createDirectory no toca sus permisos.
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: supportURL.path)
         } catch {
-            Self.log.error("No se pudo crear Application Support: \(error.localizedDescription, privacy: .public)")
+            AppLog.error("No se pudo crear Application Support: \(error.localizedDescription)", category: "AppModel")
         }
 
         let hookPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/taller-hook").path
         do {
             try ClaudeSettings.writeSessionSettings(hookPath: hookPath, to: supportURL.appendingPathComponent("claude-settings.json"))
         } catch {
-            Self.log.error("No se pudo escribir claude-settings.json: \(error.localizedDescription, privacy: .public)")
+            AppLog.error("No se pudo escribir claude-settings.json: \(error.localizedDescription)", category: "AppModel")
         }
 
         registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
@@ -76,6 +75,7 @@ final class AppModel {
         startHookServer()
         startLoops()
         observeSettings()
+        Theme.applyAppearance()
 
         if let first = sessions.first {
             select(first.id)
@@ -167,6 +167,26 @@ final class AppModel {
         move(fromOffsets: m.fromOffsets, toOffset: m.toOffset)
     }
 
+    /// Argumentos extra de `claude` para el repo de la sesión.
+    func claudeArguments(for id: UUID) -> String? {
+        registry.records.first { $0.id == id }?.claudeArguments
+    }
+
+    /// Guarda los argumentos extra. Se usan la próxima vez que se lance Claude Code en la sesión
+    /// (al reabrirla, con "Abrir Claude Code" o al volver a abrir Taller); no reinicia nada.
+    func setClaudeArguments(_ raw: String, for id: UUID) {
+        guard SessionRecord.argumentsProblem(raw) == nil else { return }
+        let clean = SessionRecord.cleanArguments(raw)
+        guard registry.records.first(where: { $0.id == id })?.claudeArguments != clean else { return }
+        registry.update(id: id) { $0.claudeArguments = clean }
+        save()
+    }
+
+    /// ⌘⇧A: la siguiente sesión que espera respuesta tras `current`, dando la vuelta.
+    func nextWaiting(after current: UUID?) -> UUID? {
+        SessionLayout.nextWaiting(after: current, order: order, waiting: waitingIDs)
+    }
+
     /// Título de la acción de dividir; `nil` si no hay con qué dividir.
     var splitActionTitle: String? {
         SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessions.count)
@@ -198,6 +218,7 @@ final class AppModel {
         }
         s.terminal = terminal
         // A propósito sin `setStatus`: es un reinicio por lanzamiento, no un evento, y no avisa.
+        s.waitingSince = nil
         s.status = SessionLayout.statusAfterLaunch(
             launchesClaude: LaunchCommand.launchesClaude(record: record, mode: s.launchMode),
             now: Date()
@@ -284,12 +305,12 @@ final class AppModel {
             })
         } catch {
             // Sin servidor la app sigue funcionando, sin estado en vivo.
-            Self.log.error("No se pudo arrancar HookServer: \(String(describing: error), privacy: .public)")
-            liveStatusLost(String(describing: error))
+            liveStatusLost("No se pudo arrancar HookServer: \(String(describing: error))")
         }
     }
 
     private func liveStatusLost(_ reason: String) {
+        AppLog.error("Sin estado en vivo: \(reason)", category: "AppModel")
         liveStatusAvailable = false
         liveStatusIssue = reason
     }
@@ -300,6 +321,13 @@ final class AppModel {
               let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
         let id = s.id
         setStatus(s, s.status.reduce(event, now: Date()))
+        if let path = TranscriptUsageReader.transcriptPath(fromHookPayload: envelope.payload),
+           s.usageReader?.path != path {
+            // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.
+            s.usageReader = TranscriptUsageReader(path: path)
+            s.tokenUsage = nil
+            s.contextTokens = nil
+        }
 
         switch event {
         case .sessionStart(let claudeSessionID):
@@ -308,10 +336,14 @@ final class AppModel {
                 record.claudeWasRunning = true
             }
             save()
+            refreshUsage(id)
         case .processExited:
             setClaudeWasRunning(false, id: id)
-        case .postToolUse, .stop:
+        case .postToolUse:
             refreshGit(id)
+        case .stop:
+            refreshGit(id)
+            refreshUsage(id)
         default:
             break
         }
@@ -336,6 +368,11 @@ final class AppModel {
         let old = s.status
         guard old != new else { return }
         s.status = new
+        switch (old, new) {
+        case (.waiting, .waiting): break
+        case (_, .waiting): s.waitingSince = Date()
+        default: s.waitingSince = nil
+        }
         notifier.notifyIfNeeded(
             session: s, old: old, new: new,
             appIsActive: NSApp.isActive,
@@ -362,15 +399,41 @@ final class AppModel {
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyOptionAsMeta() }
+            MainActor.assumeIsolated { self?.applyTerminalSettings() }
         }
     }
 
-    private func applyOptionAsMeta() {
+    /// "Usar ⌥ como Meta" y el tamaño de letra, en todas las terminales vivas, y la apariencia
+    /// (las terminales la siguen solas al cambiar la de la ventana).
+    private func applyTerminalSettings() {
+        Theme.applyAppearance()
         let on = TerminalSession.optionAsMetaEnabled
-        guard on != optionAsMeta else { return }
-        optionAsMeta = on
-        sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
+        if on != optionAsMeta {
+            optionAsMeta = on
+            sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
+        }
+        let size = TerminalSession.fontSize
+        if size != fontSize {
+            fontSize = size
+            sessions.forEach { $0.terminal?.setFontSize(size) }
+        }
+    }
+
+    // MARK: Tamaño de letra
+
+    /// ⌘+ y ⌘−: al siguiente punto entero por arriba o por abajo (13,5 → 14 o 13), dentro de
+    /// `TerminalSession.fontSizeRange`.
+    func adjustFontSize(by delta: CGFloat) {
+        let range = TerminalSession.fontSizeRange
+        let current = TerminalSession.fontSize
+        let stepped = delta > 0 ? current.rounded(.down) + delta : current.rounded(.up) + delta
+        let new = min(max(stepped, range.lowerBound), range.upperBound)
+        UserDefaults.standard.set(Double(new), forKey: TerminalSession.fontSizeKey)
+    }
+
+    /// ⌘0: tamaño por defecto.
+    func resetFontSize() {
+        UserDefaults.standard.removeObject(forKey: TerminalSession.fontSizeKey)
     }
 
     // MARK: Git
@@ -395,6 +458,41 @@ final class AppModel {
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }
             if s.xcodeProject != project { s.xcodeProject = project }
+        }
+    }
+
+    // MARK: Tokens
+
+    /// Lee lo nuevo del transcript fuera del hilo principal. Sin solapes: si llega otra
+    /// petición mientras hay una en curso, se repite al terminar.
+    private func refreshUsage(_ id: UUID) {
+        guard let s = session(id), let reader = s.usageReader else { return }
+        if s.usageRefreshInFlight {
+            s.usageRefreshPending = true
+            return
+        }
+        s.usageRefreshInFlight = true
+        Task { [weak s] in
+            let updated = await Task.detached(priority: .utility) {
+                var r = reader
+                r.update()
+                return r
+            }.value
+            guard let s else { return }
+            s.usageRefreshInFlight = false
+            // Si entretanto cambió la conversación, este resultado ya no vale.
+            if s.usageReader?.path == updated.path {
+                s.usageReader = updated
+                // Sin mensajes (o el fichero se reescribió y está vacío): el chip desaparece.
+                let usage = updated.total.total > 0 ? updated.total : nil
+                if s.tokenUsage != usage { s.tokenUsage = usage }
+                let context = usage == nil ? nil : updated.last?.context
+                if s.contextTokens != context { s.contextTokens = context }
+            }
+            if s.usageRefreshPending {
+                s.usageRefreshPending = false
+                self.refreshUsage(id)
+            }
         }
     }
 
@@ -434,7 +532,7 @@ final class AppModel {
         do {
             try registry.save(to: sessionsURL)
         } catch {
-            Self.log.error("No se pudo guardar sessions.json: \(error.localizedDescription, privacy: .public)")
+            AppLog.error("No se pudo guardar sessions.json: \(error.localizedDescription)", category: "AppModel")
         }
     }
 }

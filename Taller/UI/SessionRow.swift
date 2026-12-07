@@ -20,12 +20,16 @@ struct SessionRow: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
+            Divider()
             Button("Cerrar sesión") { actions.requestClose(session.id) }
         }
     }
 
     private func activityText(now: Date) -> String {
-        session.folderMissing ? "La carpeta ya no existe" : SessionText.activity(session.status, now: now)
+        session.folderMissing
+            ? "La carpeta ya no existe"
+            : SessionText.activity(session.status, now: now, waitingSince: session.waitingSince)
     }
 
     private func content(activity: String) -> some View {

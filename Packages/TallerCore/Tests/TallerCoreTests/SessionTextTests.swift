@@ -5,6 +5,16 @@ import Testing
 @Suite struct SessionTextTests {
     private let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
 
+    @Test func esperaMuestraDesdeCuandoAPartirDelPrimerMinuto() {
+        let waiting = SessionStatus.waiting(message: "Necesita permiso")
+        #expect(SessionText.activity(waiting, now: now) == "Necesita permiso")
+        #expect(SessionText.activity(waiting, now: now, waitingSince: now.addingTimeInterval(-59)) == "Necesita permiso")
+        #expect(SessionText.activity(waiting, now: now, waitingSince: now.addingTimeInterval(-240)) == "Necesita permiso · hace 4 min")
+        #expect(SessionText.activity(.waiting(message: ""), now: now, waitingSince: now.addingTimeInterval(-60)) == "Esperando · hace 1 min")
+        // Fuera de la espera, `waitingSince` no cambia nada.
+        #expect(SessionText.activity(.notStarted, now: now, waitingSince: now.addingTimeInterval(-600)) == "Sin abrir")
+    }
+
     @Test func notStartedYCerrado() {
         #expect(SessionText.activity(.notStarted, now: now) == "Sin abrir")
         #expect(SessionText.activity(.claudeExited, now: now) == "Claude Code cerrado")

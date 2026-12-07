@@ -2,8 +2,15 @@ import Foundation
 
 /// Textos de la interfaz derivados del estado de una sesión.
 public enum SessionText {
-    /// Línea de actividad de cada fila de la barra lateral.
-    public static func activity(_ status: SessionStatus, now: Date) -> String {
+    /// Línea de actividad de cada fila de la barra lateral. `waitingSince` es cuándo pasó a
+    /// esperar respuesta: a partir del primer minuto se añade "· hace N min".
+    public static func activity(_ status: SessionStatus, now: Date, waitingSince: Date? = nil) -> String {
+        if case .waiting(let message) = status, let waitingSince {
+            let minutes = Int(max(0, now.timeIntervalSince(waitingSince)) / 60)
+            guard minutes >= 1 else { return message }
+            let ago = "hace \(minutes) min"
+            return message.isEmpty ? "Esperando · \(ago)" : "\(message) · \(ago)"
+        }
         switch status {
         case .notStarted:
             return "Sin abrir"

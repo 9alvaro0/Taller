@@ -52,9 +52,34 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("w")
         }
 
+        // Menú Edición: buscar en el scrollback de la terminal con foco.
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Buscar…", action: actions.openFind)
+                .keyboardShortcut("f")
+            Button("Buscar más arriba", action: { actions.findAgain(.up) })
+                .keyboardShortcut("g")
+            Button("Buscar más abajo", action: { actions.findAgain(.down) })
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+        }
+
+        // Menú Visualización: tamaño de letra de las terminales.
+        CommandGroup(after: .toolbar) {
+            Button("Aumentar texto") { model.adjustFontSize(by: 1) }
+                .keyboardShortcut("+")
+            Button("Reducir texto") { model.adjustFontSize(by: -1) }
+                .keyboardShortcut("-")
+            Button("Tamaño real") { model.resetFontSize() }
+                .keyboardShortcut("0")
+            Divider()
+        }
+
         CommandMenu("Sesión") {
             Button("Ir a sesión…", action: actions.togglePalette)
                 .keyboardShortcut("k")
+            Button("Siguiente que espera respuesta", action: actions.selectNextWaiting)
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(model.attention.isEmpty)
             Button(model.splitActionTitle ?? "Dividir pantalla", action: actions.toggleSplit)
                 .keyboardShortcut("d")
                 .disabled(!actions.window.isVisible || model.splitActionTitle == nil)

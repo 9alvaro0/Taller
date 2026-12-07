@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import os
 import TallerCore
 import UserNotifications
 
@@ -10,7 +9,6 @@ import UserNotifications
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let enabledKey = "notificationsEnabled"
     private static let sessionKey = "sessionID"
-    private static let log = Logger(subsystem: "local.taller.app", category: "Notifier")
 
     /// Se llama al pulsar un aviso para seleccionar la sesión.
     var onOpenSession: ((UUID) -> Void)?
@@ -57,7 +55,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 }
                 try await center.add(request)
             } catch {
-                Self.log.error("No se pudo enviar la notificación: \(error.localizedDescription, privacy: .public)")
+                AppLog.error("No se pudo enviar la notificación: \(error.localizedDescription)", category: "Notifier")
             }
         }
     }

@@ -2,46 +2,86 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Colores, tipos y medidas de la opción A de los bocetos.
+/// Colores, tipos y medidas de la opción A de los bocetos. Cada color tiene versión oscura (la
+/// de los bocetos) y clara; se resuelve según la apariencia de la ventana (ajuste Apariencia).
 enum Theme {
+    // MARK: Apariencia
+
+    /// Clave de UserDefaults del ajuste Apariencia.
+    static let appearanceKey = "appearance"
+
+    enum Appearance: String, CaseIterable, Identifiable {
+        case dark, light, system
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .dark: "Oscura"
+            case .light: "Clara"
+            case .system: "La del sistema"
+            }
+        }
+
+        static var current: Appearance {
+            UserDefaults.standard.string(forKey: appearanceKey).flatMap(Appearance.init) ?? .dark
+        }
+
+        /// `nil` sigue al sistema.
+        var nsAppearance: NSAppearance? {
+            switch self {
+            case .dark: NSAppearance(named: .darkAqua)
+            case .light: NSAppearance(named: .aqua)
+            case .system: nil
+            }
+        }
+    }
+
+    /// Aplica el ajuste a toda la app (ventana principal, Ajustes, menús contextuales). Se hace
+    /// con `NSApp.appearance` y no con `preferredColorScheme`, que no vuelve bien a "la del
+    /// sistema" sin reiniciar la ventana.
+    @MainActor static func applyAppearance() {
+        let wanted = Appearance.current.nsAppearance
+        if NSApp.appearance?.name != wanted?.name { NSApp.appearance = wanted }
+    }
+
     // MARK: Superficies
 
-    static let background = Color(hex: 0x0E0F11)
-    static let sidebar = Color(hex: 0x131417)
-    static let border = Color(hex: 0x23252A)
-    static let paneHeaderBorder = Color(hex: 0x1C1E22)
-    static let controlBorder = Color(hex: 0x2A2D33)
-    static let searchBackground = Color(hex: 0x18191D)
-    static let footerButtonBackground = Color(hex: 0x1B1D21)
-    static let chipBackground = Color(hex: 0x17191D)
-    static let selectedRow = Color(hex: 0x1B2232)
-    static let selectedRowBorder = Color(hex: 0x30456B)
+    static let background = Color(dark: 0x0E0F11, light: 0xFBFBFC)
+    static let sidebar = Color(dark: 0x131417, light: 0xF2F3F5)
+    static let border = Color(dark: 0x23252A, light: 0xDCDEE2)
+    static let paneHeaderBorder = Color(dark: 0x1C1E22, light: 0xE6E7EA)
+    static let controlBorder = Color(dark: 0x2A2D33, light: 0xD1D4D9)
+    static let searchBackground = Color(dark: 0x18191D, light: 0xFFFFFF)
+    static let footerButtonBackground = Color(dark: 0x1B1D21, light: 0xE9EBEE)
+    static let chipBackground = Color(dark: 0x17191D, light: 0xECEEF1)
+    static let selectedRow = Color(dark: 0x1B2232, light: 0xE2EAF8)
+    static let selectedRowBorder = Color(dark: 0x30456B, light: 0xA8BFE8)
 
     // MARK: Texto
 
-    static let text = Color(hex: 0xE8E9EB)
-    static let secondaryText = Color(hex: 0x9DA0A7)
-    static let tertiaryText = Color(hex: 0x8D9098)
-    static let mutedText = Color(hex: 0x7D8088)
-    static let branchText = Color(hex: 0xB4B7BD)
-    static let iconText = Color(hex: 0xC9CCD1)
+    static let text = Color(dark: 0xE8E9EB, light: 0x1C1D20)
+    static let secondaryText = Color(dark: 0x9DA0A7, light: 0x575A61)
+    static let tertiaryText = Color(dark: 0x8D9098, light: 0x63666D)
+    static let mutedText = Color(dark: 0x7D8088, light: 0x6F727A)
+    static let branchText = Color(dark: 0xB4B7BD, light: 0x45484F)
+    static let iconText = Color(dark: 0xC9CCD1, light: 0x35383E)
 
     // MARK: Acentos
 
-    static let accent = Color(hex: 0x4D7CC9)
-    static let accentText = Color(hex: 0x8FB4FF)
-    static let added = Color(hex: 0x62D394)
-    static let deleted = Color(hex: 0xF08A84)
-    static let attentionTitle = Color(hex: 0xF2C98A)
-    static let attentionBadge = Color(hex: 0x3A2E17)
+    static let accent = Color(dark: 0x4D7CC9, light: 0x3B68BA)
+    static let accentText = Color(dark: 0x8FB4FF, light: 0x2B57A8)
+    static let added = Color(dark: 0x62D394, light: 0x1D7F49)
+    static let deleted = Color(dark: 0xF08A84, light: 0xB8362E)
+    static let attentionTitle = Color(dark: 0xF2C98A, light: 0x8A5A06)
+    static let attentionBadge = Color(dark: 0x3A2E17, light: 0xF5E5C4)
 
     // MARK: ⌘K
 
-    static let scrim = Color(red: 5 / 255, green: 6 / 255, blue: 8 / 255).opacity(0.6)
-    static let paletteBackground = Color(hex: 0x17181C)
-    static let paletteBorder = Color(hex: 0x2F3238)
-    static let paletteDivider = Color(hex: 0x26282D)
-    static let paletteHighlight = Color(hex: 0x22252B)
+    static let scrim = Color(dark: 0x050608, light: 0x1C1D20).opacity(0.45)
+    static let paletteBackground = Color(dark: 0x17181C, light: 0xFFFFFF)
+    static let paletteBorder = Color(dark: 0x2F3238, light: 0xD1D4D9)
+    static let paletteDivider = Color(dark: 0x26282D, light: 0xE6E7EA)
+    static let paletteHighlight = Color(dark: 0x22252B, light: 0xEDF0F4)
 
     // MARK: Medidas
 
@@ -78,12 +118,12 @@ enum Theme {
 
     /// Seis pares fijos; `RepoAvatar.paletteIndex` elige uno por nombre.
     static let avatarPalette: [AvatarColors] = [
-        AvatarColors(background: Color(hex: 0x1D2B45), foreground: Color(hex: 0x9CBCFF)),
-        AvatarColors(background: Color(hex: 0x173330), foreground: Color(hex: 0x8FDCCB)),
-        AvatarColors(background: Color(hex: 0x2C2140), foreground: Color(hex: 0xC3A8F5)),
-        AvatarColors(background: Color(hex: 0x33281A), foreground: Color(hex: 0xF2C98A)),
-        AvatarColors(background: Color(hex: 0x3A1E26), foreground: Color(hex: 0xF0A3B5)),
-        AvatarColors(background: Color(hex: 0x1B2E1F), foreground: Color(hex: 0x9AD9A6)),
+        AvatarColors(background: Color(dark: 0x1D2B45, light: 0xDCE6FA), foreground: Color(dark: 0x9CBCFF, light: 0x2C4F94)),
+        AvatarColors(background: Color(dark: 0x173330, light: 0xD5EFE9), foreground: Color(dark: 0x8FDCCB, light: 0x1D6656)),
+        AvatarColors(background: Color(dark: 0x2C2140, light: 0xE8DFF8), foreground: Color(dark: 0xC3A8F5, light: 0x5B3E94)),
+        AvatarColors(background: Color(dark: 0x33281A, light: 0xF6E8CF), foreground: Color(dark: 0xF2C98A, light: 0x7E5308)),
+        AvatarColors(background: Color(dark: 0x3A1E26, light: 0xF8DDE4), foreground: Color(dark: 0xF0A3B5, light: 0x8E2D46)),
+        AvatarColors(background: Color(dark: 0x1B2E1F, light: 0xDCF0E0), foreground: Color(dark: 0x9AD9A6, light: 0x2A6A37)),
     ]
 
     static func avatar(for name: String) -> AvatarColors {
@@ -102,16 +142,16 @@ enum Theme {
     static func style(for status: SessionStatus) -> StatusStyle {
         switch status {
         case .working:
-            StatusStyle(dot: Color(hex: 0x62D394), pillBackground: Color(hex: 0x142A1E),
-                        pillForeground: Color(hex: 0x8FE3B3), activity: secondaryText)
+            StatusStyle(dot: Color(dark: 0x62D394, light: 0x23A35E), pillBackground: Color(dark: 0x142A1E, light: 0xDDF2E5),
+                        pillForeground: Color(dark: 0x8FE3B3, light: 0x17693D), activity: secondaryText)
         case .waiting:
-            StatusStyle(dot: Color(hex: 0xF2B65A), pillBackground: Color(hex: 0x33281A),
-                        pillForeground: Color(hex: 0xF2C98A), activity: Color(hex: 0xF2C98A))
+            StatusStyle(dot: Color(dark: 0xF2B65A, light: 0xD58A12), pillBackground: Color(dark: 0x33281A, light: 0xF6E8CF),
+                        pillForeground: Color(dark: 0xF2C98A, light: 0x7E5308), activity: attentionTitle)
         case .idle:
-            StatusStyle(dot: Color(hex: 0x6B6E75), pillBackground: Color(hex: 0x202227),
+            StatusStyle(dot: Color(dark: 0x6B6E75, light: 0x8F9299), pillBackground: Color(dark: 0x202227, light: 0xE9EBEE),
                         pillForeground: branchText, activity: secondaryText)
         case .notStarted, .claudeExited:
-            StatusStyle(dot: Color(hex: 0x45484F), pillBackground: Color(hex: 0x202227),
+            StatusStyle(dot: Color(dark: 0x45484F, light: 0xB3B6BC), pillBackground: Color(dark: 0x202227, light: 0xE9EBEE),
                         pillForeground: tertiaryText, activity: mutedText)
         }
     }
@@ -129,9 +169,35 @@ extension Color {
         )
     }
 
+    /// Color que cambia con la apariencia: `dark` en oscuro, `light` en claro.
+    init(dark: UInt32, light: UInt32) {
+        self.init(nsColor: NSColor(dark: dark, light: light))
+    }
+
     /// Color sRGB a partir de un `RGB` de TallerCore.
     init(_ rgb: RGB) {
         self.init(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: 1)
+    }
+}
+
+extension NSColor {
+    /// sRGB a partir de `0xRRGGBB`.
+    convenience init(hex: UInt32) {
+        self.init(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    /// Color dinámico: se resuelve con la apariencia de la vista donde se dibuja.
+    convenience init(dark: UInt32, light: UInt32) {
+        let darkColor = NSColor(hex: dark)
+        let lightColor = NSColor(hex: light)
+        self.init(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? darkColor : lightColor
+        }
     }
 }
 

@@ -180,6 +180,53 @@ import Testing
         #expect(try Data(contentsOf: dir.appendingPathComponent(corrupt)) == Data("{no json".utf8))
     }
 
+    @Test func guardarDejaLaVersionAnteriorEnBak() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        var reg = SessionRegistry()
+        reg.add(path: "/tmp/a")
+        try reg.save(to: url)
+        #expect(!FileManager.default.fileExists(atPath: SessionRegistry.backupURL(for: url).path))
+
+        let first = reg
+        reg.add(path: "/tmp/b")
+        try reg.save(to: url)
+        #expect(SessionRegistry.load(from: SessionRegistry.backupURL(for: url)).records == first.records)
+
+        // Guardar lo mismo no pisa la copia con una idéntica al fichero actual.
+        try reg.save(to: url)
+        #expect(SessionRegistry.load(from: SessionRegistry.backupURL(for: url)).records == first.records)
+    }
+
+    @Test func ficheroCorruptoSeRecuperaDesdeBak() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        var reg = SessionRegistry()
+        reg.add(path: "/tmp/a")
+        try reg.save(to: url)
+        reg.add(path: "/tmp/b")
+        try reg.save(to: url)
+        try Data("{roto".utf8).write(to: url)
+
+        let loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records.map(\.path) == ["/tmp/a"])
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(names.contains { $0.hasPrefix("sessions.json.corrupt-") })
+    }
+
+    @Test func unFicheroCorruptoNoSeCopiaABak() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        try Data("{roto".utf8).write(to: url)
+        var reg = SessionRegistry()
+        reg.add(path: "/tmp/a")
+        try reg.save(to: url)
+        #expect(!FileManager.default.fileExists(atPath: SessionRegistry.backupURL(for: url).path))
+    }
+
     @Test func cargarJSONAntiguoSinClavesOpcionales() throws {
         let dir = try makeDir()
         defer { try? FileManager.default.removeItem(at: dir) }

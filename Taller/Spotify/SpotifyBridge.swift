@@ -1,6 +1,5 @@
 import AppKit
 import CoreServices
-import os
 import TallerCore
 
 /// Órdenes que se envían a Spotify.
@@ -27,7 +26,6 @@ final class SpotifyBridge: @unchecked Sendable {
     private let queue = DispatchQueue(label: "local.taller.spotify", qos: .userInitiated)
     /// Scripts compilados; solo se tocan desde `queue`.
     private var compiled: [String: NSAppleScript] = [:]
-    private static let log = Logger(subsystem: "local.taller.app", category: "Spotify")
 
     // MARK: Permiso
 
@@ -45,7 +43,7 @@ final class SpotifyBridge: @unchecked Sendable {
             case OSStatus(errAEEventNotPermitted): return .denied
             case OSStatus(procNotFound): return .notRunning
             default:
-                Self.log.error("Permiso de Automatización: estado \(status, privacy: .public)")
+                AppLog.error("Permiso de Automatización: estado \(status)", category: "Spotify")
                 return .notConnected
             }
         }
@@ -102,7 +100,7 @@ final class SpotifyBridge: @unchecked Sendable {
             guard let new = NSAppleScript(source: source) else { return nil }
             var compileError: NSDictionary?
             guard new.compileAndReturnError(&compileError) else {
-                Self.log.error("No se pudo compilar el script de Spotify: \(Self.describe(compileError), privacy: .public)")
+                AppLog.error("No se pudo compilar el script de Spotify: \(Self.describe(compileError))", category: "Spotify")
                 return nil
             }
             if cache { compiled[source] = new }
@@ -111,7 +109,7 @@ final class SpotifyBridge: @unchecked Sendable {
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
         if let error {
-            Self.log.error("Script de Spotify: \(Self.describe(error), privacy: .public)")
+            AppLog.error("Script de Spotify: \(Self.describe(error))", category: "Spotify")
             return nil
         }
         return result.stringValue
