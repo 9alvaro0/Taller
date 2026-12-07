@@ -51,6 +51,18 @@ Al elegir una, se abre una **sesión nueva** de Taller en esa carpeta con
   `claude --resume <id> --settings …`). No se apunta en recientes (la carpeta ya está).
 - Sin red, sin escribir en `~/.claude`.
 
+## Cambios tras la revisión
+
+- La carpeta se codifica a partir de la ruta real (sin enlaces simbólicos), que es la que usa
+  Claude Code; se prueba también la escrita.
+- Nombres codificados de más de 200 caracteres: Claude Code los corta y añade `-<hash>`. Se buscan
+  las carpetas `<200 primeros>-…` y se confirma con el `cwd` de sus conversaciones.
+- Solo ids con forma de UUID: uno que empezara por `-` se leería como opción de `claude`.
+- Se preselecciona la primera conversación que no esté abierta (la más reciente suele ser la de
+  la propia sesión).
+- La sesión recuerda en memoria el id que pidió retomar, por si Claude Code le da otro al
+  bifurcar la conversación: la original sigue marcada como abierta.
+
 ## Fuera de alcance
 
 - Cambiar la conversación de una sesión existente (habría que cerrar Claude Code en ella).

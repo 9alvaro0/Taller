@@ -559,7 +559,7 @@ struct RootView: View {
         )) { session in
             ConversationsSheet(
                 session: session,
-                openConversationIDs: Set(model.sessions.compactMap { model.claudeSessionID(for: $0.id) })
+                openConversationIDs: model.openConversationIDs
             ) { conversationID in
                 model.openConversation(folder: session.record.path, conversationID: conversationID)
                 window.focusedPane = .primary

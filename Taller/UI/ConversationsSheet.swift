@@ -42,7 +42,9 @@ struct ConversationsSheet: View {
                 ConversationHistory.list(folder: folder)
             }.value
             conversations = list
-            selection = list.first?.id
+            // La más reciente suele ser la de esta misma sesión: se preselecciona la primera que
+            // no esté abierta, para que ⌘⇧R y ↵ retomen otra.
+            selection = (list.first { !openConversationIDs.contains($0.id) } ?? list.first)?.id
         }
     }
 

@@ -138,7 +138,9 @@ final class AppModel {
         record.claudeSessionID = conversationID
         record.claudeWasRunning = true
         record.claudeArguments = arguments
-        sessions.append(SessionModel(record: record, launchMode: .restore))
+        let model = SessionModel(record: record, launchMode: .restore)
+        model.requestedConversationID = conversationID
+        sessions.append(model)
         refreshNames()
         save()
         select(record.id)

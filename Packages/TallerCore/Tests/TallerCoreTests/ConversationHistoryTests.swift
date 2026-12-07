@@ -3,6 +3,9 @@ import Testing
 @testable import TallerCore
 
 @Suite struct ConversationHistoryTests {
+    static let idA = "11111111-1111-4111-8111-111111111111"
+    static let idB = "22222222-2222-4222-8222-222222222222"
+
     @Test func carpetaCodificadaComoClaudeCode() {
         #expect(ConversationHistory.encodedFolderName("/Users/a/Desarrollo/Taller") == "-Users-a-Desarrollo-Taller")
         #expect(ConversationHistory.encodedFolderName("/Users/a/Desarrollo/Taller/.claude/worktrees/x-1")
@@ -40,17 +43,17 @@ import Testing
             user("arregla el login"),
             #"{"type":"ai-title","aiTitle":"Arreglar el login"}"#,
             #"{"type":"last-prompt","lastPrompt":"y ahora los tests"}"#,
-        ], to: project.appendingPathComponent("aaaa.jsonl"), modified: now.addingTimeInterval(-7_200))
+        ], to: project.appendingPathComponent("\(Self.idA).jsonl"), modified: now.addingTimeInterval(-7_200))
         try write([user("mira el fallo del build")],
-                  to: project.appendingPathComponent("bbbb.jsonl"), modified: now.addingTimeInterval(-60))
+                  to: project.appendingPathComponent("\(Self.idB).jsonl"), modified: now.addingTimeInterval(-60))
         // Vacía (solo metadatos), un subagente y algo que no es .jsonl: fuera.
         try write([#"{"type":"custom-title","customTitle":"x"}"#],
-                  to: project.appendingPathComponent("vacia.jsonl"), modified: now)
+                  to: project.appendingPathComponent("\(UUID().uuidString).jsonl"), modified: now)
         try write([user("subagente")], to: project.appendingPathComponent("sub/subagents/s.jsonl"), modified: now)
         try write([user("nota")], to: project.appendingPathComponent("notas.txt"), modified: now)
 
         let list = ConversationHistory.list(folder: folder, root: root)
-        #expect(list.map(\.id) == ["bbbb", "aaaa"])
+        #expect(list.map(\.id) == [Self.idB, Self.idA])
         #expect(list[0].topic == "mira el fallo del build")
         #expect(list[0].lastPrompt == nil)
         #expect(list[1].topic == "Arreglar el login")
@@ -65,7 +68,7 @@ import Testing
         var lines = [user("primer prompt")]
         lines += Array(repeating: filler, count: 600)  // ~600 KB: el título no está en la cabeza
         lines.append(#"{"type":"custom-title","customTitle":"Título al final"}"#)
-        try write(lines, to: project.appendingPathComponent("grande.jsonl"), modified: Date())
+        try write(lines, to: project.appendingPathComponent("\(UUID().uuidString).jsonl"), modified: Date())
         let list = ConversationHistory.list(folder: folder, root: root)
         #expect(list.first?.topic == "Título al final")
     }
@@ -80,5 +83,45 @@ import Testing
         #expect(!ConversationHistory.isSafeID("a b"))
         #expect(!ConversationHistory.isSafeID("$(rm)"))
         #expect(!ConversationHistory.isSafeID(""))
+        // Un id que empieza por `-` se leería como opción de `claude`.
+        #expect(!ConversationHistory.isSafeID("--dangerously-skip-permissions"))
+        #expect(!ConversationHistory.isSafeID("aaaa"))
+    }
+
+    /// Claude Code guarda bajo la ruta real (sin enlaces simbólicos).
+    @Test func carpetaEnlazadaUsaLaRutaReal() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let real = base.appendingPathComponent("real/repo")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("enlace")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let root = base.appendingPathComponent("projects")
+        let realPath = real.resolvingSymlinksInPath().path
+        let project = root.appendingPathComponent(ConversationHistory.encodedFolderName(realPath))
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try write([user("hola")], to: project.appendingPathComponent("\(Self.idA).jsonl"), modified: Date())
+
+        #expect(ConversationHistory.list(folder: link.path, root: root).map(\.id) == [Self.idA])
+    }
+
+    /// Más de 200 caracteres: Claude Code corta y añade `-<hash>`; se confirma por el `cwd`.
+    @Test func rutaLargaCortadaConHash() throws {
+        let folder = "/Users/a/" + String(repeating: "carpeta-larga/", count: 18) + "repo"
+        let encoded = ConversationHistory.encodedFolderName(folder)
+        #expect(encoded.count > 200)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mine = root.appendingPathComponent(String(encoded.prefix(200)) + "-abc123")
+        let other = root.appendingPathComponent(String(encoded.prefix(200)) + "-zzz999")
+        try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let cwd = #"{"type":"user","cwd":"\#(folder)","message":{"role":"user","content":"mío"}}"#
+        let otherCwd = #"{"type":"user","cwd":"\#(folder)-otra","message":{"role":"user","content":"de otra"}}"#
+        try write([cwd], to: mine.appendingPathComponent("\(Self.idA).jsonl"), modified: Date())
+        try write([otherCwd], to: other.appendingPathComponent("\(Self.idB).jsonl"), modified: Date())
+
+        let list = ConversationHistory.list(folder: folder, root: root)
+        #expect(list.map(\.id) == [Self.idA])
     }
 }

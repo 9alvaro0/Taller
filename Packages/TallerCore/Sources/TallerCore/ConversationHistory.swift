@@ -30,19 +30,68 @@ public enum ConversationHistory {
         }, as: UTF16.self)
     }
 
-    /// Un id que se puede pasar a la línea de órdenes sin sorpresas (los de Claude Code son UUID).
+    /// Solo ids con forma de UUID (los de Claude Code): van a la línea de órdenes tras `--resume`,
+    /// y uno que empezara por `-` se leería como otra opción.
     public static func isSafeID(_ id: String) -> Bool {
-        !id.isEmpty && id.utf8.allSatisfy { c in
-            (48...57).contains(c) || (65...90).contains(c) || (97...122).contains(c) || c == 45 || c == 95
+        UUID(uuidString: id) != nil
+    }
+
+    /// Longitud a partir de la cual Claude Code corta el nombre y le añade `-<hash>`.
+    static let maxEncodedLength = 200
+
+    /// Carpetas de `root` con las conversaciones de `folder`. Claude Code usa la ruta real (sin
+    /// enlaces simbólicos); por si acaso también se prueba la escrita. Con nombres de más de 200
+    /// caracteres busca `<200 primeros>-<hash>` y confirma con el `cwd` de sus conversaciones.
+    static func projectDirectories(folder: String, root: URL) -> [URL] {
+        let paths = Array(NSOrderedSet(array: [SessionRegistry.resolved(folder), SessionRegistry.normalize(folder)]))
+            .compactMap { $0 as? String }
+        var result: [URL] = []
+        for path in paths {
+            let encoded = encodedFolderName(path)
+            if encoded.count <= maxEncodedLength {
+                let dir = root.appendingPathComponent(encoded, isDirectory: true)
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue {
+                    result.append(dir)
+                }
+            } else {
+                let prefix = String(encoded.prefix(maxEncodedLength)) + "-"
+                let dirs = (try? FileManager.default.contentsOfDirectory(
+                    at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                result += dirs.filter { $0.lastPathComponent.hasPrefix(prefix) && contains(cwd: paths, in: $0) }
+            }
         }
+        return Array(NSOrderedSet(array: result.map(\.standardizedFileURL))).compactMap { $0 as? URL }
+    }
+
+    private static let cwdMarker = Data(#""cwd""#.utf8)
+
+    /// Alguna conversación de `dir` se hizo en una de `paths` (según el `cwd` de sus primeras líneas).
+    private static func contains(cwd paths: [String], in dir: URL) -> Bool {
+        let files = ((try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+            .filter { $0.pathExtension == "jsonl" }
+        for file in files {
+            guard let handle = try? FileHandle(forReadingFrom: file) else { continue }
+            defer { try? handle.close() }
+            let head = (try? handle.read(upToCount: headBytes)) ?? Data()
+            for line in head.split(separator: UInt8(ascii: "\n")) where line.range(of: cwdMarker) != nil {
+                if let json = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
+                   let cwd = json["cwd"] as? String {
+                    return paths.contains(cwd)
+                }
+            }
+        }
+        return false
     }
 
     /// Conversaciones de `folder`, de la más reciente a la más antigua; vacías fuera.
     public static func list(folder: String, root: URL = defaultRoot) -> [ConversationSummary] {
-        let dir = root.appendingPathComponent(encodedFolderName(folder), isDirectory: true)
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        let urls = projectDirectories(folder: folder, root: root).flatMap { dir in
+            (try? FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+        }
         let candidates = urls.compactMap { url -> (URL, Date, Int)? in
             guard url.pathExtension == "jsonl", isSafeID(url.deletingPathExtension().lastPathComponent),
                   let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true
