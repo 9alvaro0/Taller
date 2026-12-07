@@ -14,6 +14,10 @@ settings:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
 targets:
+  # Este target existe solo para colocar el helper en Taller.app/Contents/Helpers:
+  # XcodeGen no puede embeber un producto ejecutable de SwiftPM. Compila el mismo
+  # main.swift que el producto SwiftPM `taller-hook` (Packages/TallerCore), por lo
+  # que ambos construyen las mismas fuentes.
   taller-hook:
     type: tool
     platform: macOS
@@ -26,6 +30,7 @@ targets:
       base:
         PRODUCT_NAME: taller-hook
         SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
   Taller:
     type: application
@@ -49,6 +54,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: local.taller.app
         GENERATE_INFOPLIST_FILE: YES
         ENABLE_APP_SANDBOX: NO
-        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
