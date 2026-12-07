@@ -8,8 +8,14 @@ struct SessionToolbar: View {
     let sessionCount: Int
     let actions: AppActions
 
-    /// `/clear` pendiente de confirmar desde el menú del chip de contexto.
-    @State private var confirmClear = false
+    /// Sesión en la que hay un `/clear` pendiente de confirmar (el diálogo la recuerda aunque
+    /// entretanto cambie la sesión con foco).
+    @State private var clearTarget: ClearTarget?
+
+    private struct ClearTarget: Identifiable {
+        let id: UUID
+        let name: String
+    }
 
     var body: some View {
         HStack(spacing: 16) {
@@ -81,38 +87,46 @@ struct SessionToolbar: View {
     /// Solo con Claude Code abierto: las órdenes se escriben en su terminal.
     @ViewBuilder
     private func contextControl(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
-        let options = ContextActions.actions(level: gauge?.level ?? .normal,
-                                             handoffAvailable: ContextActions.handoffAvailable())
-        if options.isEmpty || !actions.canSendPrompt(to: session) {
-            tokensChip(usage, gauge: gauge)
-        } else {
-            Menu {
-                Section("Contexto al \(gauge?.percent ?? 0) %") {
-                    ForEach(options, id: \.command) { option in
-                        Button("\(option.title) (\(option.command))") {
-                            if option.needsConfirmation {
-                                confirmClear = true
-                            } else {
-                                actions.sendPrompt(option.command)
+        let level = gauge?.level ?? .normal
+        // La skill de handoff solo importa desde el 85 %: no se mira el disco en cada repintado.
+        let options = ContextActions.actions(
+            level: level, handoffAvailable: level >= .critical && ContextActions.handoffAvailable())
+        let id = session.id
+        Group {
+            if options.isEmpty || session.terminal == nil || session.shellExited || session.status == .claudeExited {
+                tokensChip(usage, gauge: gauge)
+            } else {
+                let ready = actions.canSendCommand(to: session)
+                Menu {
+                    Section(ready ? "Contexto al \(gauge?.percent ?? 0) %" : "Disponible cuando Claude termine") {
+                        ForEach(options, id: \.command) { option in
+                            Button("\(option.title) (\(option.command))") {
+                                if option.needsConfirmation {
+                                    clearTarget = ClearTarget(id: id, name: session.displayName)
+                                } else {
+                                    actions.sendCommand(option.command, to: id)
+                                }
                             }
+                            .disabled(!ready)
                         }
                     }
+                } label: {
+                    tokensChip(usage, gauge: gauge)
                 }
-            } label: {
-                tokensChip(usage, gauge: gauge)
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .confirmationDialog("¿Empezar una conversación nueva en \(session.displayName)?",
-                                isPresented: $confirmClear) {
-                Button("Empezar de cero (/clear)", role: .destructive) {
-                    actions.sendPrompt("/clear")
-                }
-                Button("Cancelar", role: .cancel) {}
-            } message: {
-                Text("Claude Code olvidará la conversación actual. Si quieres conservar el estado, guarda antes un handoff.")
+        }
+        .confirmationDialog("¿Empezar una conversación nueva en \(clearTarget?.name ?? "")?",
+                            isPresented: Binding(get: { clearTarget != nil }, set: { if !$0 { clearTarget = nil } }),
+                            presenting: clearTarget) { target in
+            Button("Empezar de cero (/clear)", role: .destructive) {
+                actions.sendCommand("/clear", to: target.id)
             }
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
+            Text("Claude Code olvidará la conversación actual. Si quieres conservar el estado, guarda antes un handoff.")
         }
     }
 

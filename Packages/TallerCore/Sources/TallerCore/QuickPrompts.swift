@@ -27,6 +27,22 @@ public enum QuickPrompts {
         return result
     }
 
+    /// Si se puede escribir un prompt en Claude Code. No con un permiso o una pregunta a la vista
+    /// (`.waiting`): el ↵ final confirmaría la opción resaltada. Trabajando sí: se pone en cola.
+    public static func acceptsPrompts(_ status: SessionStatus) -> Bool {
+        switch status {
+        case .idle, .working: true
+        case .notStarted, .waiting, .claudeExited: false
+        }
+    }
+
+    /// Si se puede enviar una orden que cambia la conversación (`/compact`, `/clear`…): solo
+    /// con Claude Code parado, para no cortar ni encolar algo que actúe sobre un turno a medias.
+    public static func acceptsCommands(_ status: SessionStatus) -> Bool {
+        if case .idle = status { return true }
+        return false
+    }
+
     /// Lo que se escribe en la terminal: Ctrl-U (borra lo que hubiera a medio escribir), el
     /// texto sin caracteres de control y ↵.
     public static func keystrokes(for prompt: String) -> String {

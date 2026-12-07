@@ -44,8 +44,11 @@ public struct TranscriptUsageReader: Sendable {
     public private(set) var last: TokenUsage?
     /// Modelo del último mensaje del asistente (`message.model`), p. ej. `claude-opus-5-5`.
     public private(set) var lastModel: String?
-    /// Título que Claude Code le pone a la conversación (última línea `custom-title`).
-    public private(set) var title: String?
+    /// Título de la conversación: el puesto (`custom-title`) o, si no hay, el automático
+    /// (`ai-title`). De cada tipo gana la última línea.
+    public var title: String? { customTitle ?? aiTitle }
+    private var customTitle: String?
+    private var aiTitle: String?
     /// Último prompt del usuario (última línea `last-prompt` no vacía).
     public private(set) var lastPrompt: String?
 
@@ -82,7 +85,8 @@ public struct TranscriptUsageReader: Sendable {
         for line in data.split(separator: UInt8(ascii: "\n")) {
             if let (key, value) = Self.metadata(Data(line)) {
                 switch key {
-                case .title: title = value
+                case .title: customTitle = value
+                case .aiTitle: aiTitle = value
                 case .lastPrompt: lastPrompt = value
                 }
                 continue
@@ -96,17 +100,20 @@ public struct TranscriptUsageReader: Sendable {
         last = order.last.flatMap { byMessage[$0] }
     }
 
-    enum Metadata { case title, lastPrompt }
+    enum Metadata { case title, aiTitle, lastPrompt }
 
     private static let titleMarker = Data(#""custom-title""#.utf8)
+    private static let aiTitleMarker = Data(#""ai-title""#.utf8)
     private static let promptMarker = Data(#""last-prompt""#.utf8)
 
-    /// Título o último prompt de una línea `custom-title` / `last-prompt` con texto. El filtro por
-    /// bytes evita decodificar como JSON las miles de líneas que no lo son.
+    /// Título o último prompt de una línea `custom-title` / `ai-title` / `last-prompt` con texto.
+    /// El filtro por bytes evita decodificar como JSON las miles de líneas que no lo son.
     static func metadata(_ line: Data) -> (Metadata, String)? {
         let kind: (Metadata, type: String, field: String)
         if line.range(of: titleMarker) != nil {
             kind = (.title, "custom-title", "customTitle")
+        } else if line.range(of: aiTitleMarker) != nil {
+            kind = (.aiTitle, "ai-title", "aiTitle")
         } else if line.range(of: promptMarker) != nil {
             kind = (.lastPrompt, "last-prompt", "lastPrompt")
         } else {

@@ -344,6 +344,17 @@ struct AppActions {
         model.canSendPrompt(to: session)
     }
 
+    func canSendCommand(to session: SessionModel) -> Bool {
+        model.canSendCommand(to: session)
+    }
+
+    /// Envía una orden de contexto a una sesión concreta (la que mostraba el menú o el diálogo),
+    /// no a la que tenga el foco al pulsar: entre medias el foco puede haber cambiado.
+    func sendCommand(_ command: String, to id: UUID) {
+        dismissOverlays()
+        model.sendCommand(command, to: id)
+    }
+
     /// Envía un prompt rápido de ⌘K a la sesión con foco.
     func sendPrompt(_ text: String) {
         dismissOverlays()

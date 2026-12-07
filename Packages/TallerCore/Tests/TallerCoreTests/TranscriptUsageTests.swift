@@ -109,6 +109,25 @@ import Testing
         #expect(reader.lastPrompt == "hola")
     }
 
+    @Test func elTituloPuestoGanaAlAutomatico() throws {
+        let url = try makeFile([
+            #"{"type":"ai-title","aiTitle":"HANDOFF.md paso 1","sessionId":"s"}"#,
+            #"{"type":"last-prompt","lastPrompt":"dale"}"#,
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+        var reader = TranscriptUsageReader(path: url.path)
+        reader.update()
+        #expect(reader.title == "HANDOFF.md paso 1")
+
+        try append(#"{"type":"custom-title","customTitle":"Login"}"# + "\n", to: url)
+        reader.update()
+        #expect(reader.title == "Login")
+        // Un ai-title posterior no pisa el que puso el usuario (o Claude Code) a mano.
+        try append(#"{"type":"ai-title","aiTitle":"Otro automático"}"# + "\n", to: url)
+        reader.update()
+        #expect(reader.title == "Login")
+    }
+
     @Test func sinTituloNiPromptSonNil() throws {
         let url = try makeFile([assistant("m1", input: 1, output: 1)])
         defer { try? FileManager.default.removeItem(at: url) }

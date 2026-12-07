@@ -19,7 +19,8 @@ ir a ⌘K o escribir la orden. Y no hay forma de saber cuánto se ha usado en el
 
 - Fuente: el transcript que ya se lee para los tokens (`TranscriptUsageReader`). Se recogen las
   líneas `{"type":"custom-title","customTitle":…}` (título que pone Claude Code) y
-  `{"type":"last-prompt","lastPrompt":…}`; gana la última de cada una.
+  `{"type":"last-prompt","lastPrompt":…}`; gana la última de cada una. Tras la revisión también
+  `{"type":"ai-title","aiTitle":…}` (título automático), por debajo de `custom-title`.
 - Se muestra el título; si no hay, el último prompt. En una línea, sin saltos ni espacios dobles,
   cortado a 120 caracteres (`SessionText.topic(title:lastPrompt:)`).
 - Dónde: `SessionRow`, línea nueva bajo el nombre, texto terciario de 12 pt, una línea con
@@ -35,7 +36,12 @@ ir a ⌘K o escribir la orden. Y no hay forma de saber cuánto se ha usado en el
   - `critical` (85 %): además "Guardar handoff (/handoff)" si existe la skill
     (`~/.claude/skills/handoff/` o `~/.claude/commands/handoff.md`) y "Empezar de cero (/clear)".
 - `/clear` pide confirmación (se pierde la conversación en curso). Las demás se envían directas.
-- Se envían con `AppModel.sendPrompt`, solo si `canSendPrompt` (Claude Code abierto).
+- Tras la revisión: se envían a la sesión que mostraba el menú (no a la que tenga el foco al
+  pulsar) con `AppModel.sendCommand`, y solo con Claude Code parado (`QuickPrompts.acceptsCommands`:
+  `.idle`). Trabajando o con un permiso a la vista, el menú se ve pero con las entradas
+  deshabilitadas ("Disponible cuando Claude termine"); se vuelve a comprobar al enviar. Con un
+  permiso o pregunta a la vista (`.waiting`) tampoco se envían prompts de ⌘K: el ↵ final
+  confirmaría la opción resaltada. Las órdenes fijas de ⌘K siguen la misma regla que el menú.
 - Descartado: encadenar handoff y `/clear` automáticamente (hay que esperar a que el handoff
   termine; mejor dos clics conscientes) y un aviso flotante sobre la terminal (taparía la
   entrada de Claude Code).
