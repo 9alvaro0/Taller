@@ -61,7 +61,7 @@ struct CommandPalette: View {
         }
         .onAppear {
             fieldFocused = true
-            keyMonitor.start(handle)
+            keyMonitor.start(window: NSApp.keyWindow ?? NSApp.mainWindow, handle)
         }
         .onDisappear { keyMonitor.stop() }
         .onChange(of: query) { _, _ in highlighted = entries.isEmpty ? nil : 0 }
@@ -236,6 +236,8 @@ struct CommandPalette: View {
     }
 
     private func activate(_ entry: Entry) {
+        // Antes de la acción: "Nueva sesión" abre un panel modal y el monitor no debe verlo.
+        keyMonitor.stop()
         switch entry {
         case .session(let s): actions.select(s.id)
         case .newSession: actions.newSession()
@@ -256,11 +258,14 @@ final class PaletteKeyMonitor {
 
     private var monitor: Any?
 
-    func start(_ handler: @escaping @MainActor (Key) -> Bool) {
+    /// Solo actúa sobre eventos de `window` (la ventana de ⌘K): nunca sobre los de un panel
+    /// modal como el de "Nueva sesión", que también pasan por los monitores locales.
+    func start(window: NSWindow?, _ handler: @escaping @MainActor (Key) -> Bool) {
         stop()
+        guard let windowNumber = window?.windowNumber else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Los monitores locales se ejecutan en el hilo principal.
-            guard let key = Self.key(for: event) else { return event }
+            guard event.windowNumber == windowNumber, let key = Self.key(for: event) else { return event }
             // Durante una composición de IME, ↵ y esc son del método de entrada.
             let composing = (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
             if composing { return event }

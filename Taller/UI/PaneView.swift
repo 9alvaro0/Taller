@@ -28,7 +28,7 @@ struct PaneArea: View {
 
                     ForEach(model.sessions) { session in
                         if let terminal = session.terminal {
-                            terminalView(session, terminal: terminal, layout: layout)
+                            terminalView(session, terminal: terminal, layout: layout, hiddenArea: CGRect(origin: .zero, size: proxy.size))
                         }
                     }
 
@@ -104,11 +104,12 @@ struct PaneArea: View {
     // MARK: Terminales
 
     @ViewBuilder
-    private func terminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout) -> some View {
+    private func terminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout, hiddenArea: CGRect) -> some View {
         let pane = panes(layout).first { $0.session.id == session.id }
         let isVisible = pane != nil
-        // Las ocultas conservan el tamaño del panel principal para no redimensionar el PTY.
-        let rect = terminalRect(in: pane?.content ?? layout.content(layout.primary), session: session)
+        // Las ocultas tienen siempre el tamaño de la zona entera (sin dividir ni cabecera),
+        // así que dividir o cambiar de sesión no redimensiona su PTY.
+        let rect = terminalRect(in: pane?.content ?? hiddenArea, session: session)
         let isFocused = pane?.isFocused == true && !window.paletteOpen
         TerminalHostView(
             session: terminal,

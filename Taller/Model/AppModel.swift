@@ -186,6 +186,9 @@ final class AppModel {
         s.terminal = nil
         s.shellExited = false
         s.launchMode = .restore
+        // Al terminar la shell se marcó `claudeWasRunning = false`; para que `.restore`
+        // retome la conversación (`--resume <id>` o `--continue`) y no abra solo la shell.
+        setClaudeWasRunning(true, id: id)
         launchIfNeeded(id)
     }
 

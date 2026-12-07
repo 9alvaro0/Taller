@@ -38,9 +38,16 @@ struct AppActions {
         select(s.id)
     }
 
-    /// ⌘N: elegir carpeta, por defecto en `~/Desarrollo`.
+    /// ⌘N: elegir carpeta, por defecto en `~/Desarrollo`. El panel modal se abre en la
+    /// siguiente vuelta del bucle, cuando ⌘K ya se ha cerrado y quitado su monitor de teclado.
     func newSession() {
         window.paletteOpen = false
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { runOpenPanel() }
+        }
+    }
+
+    private func runOpenPanel() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

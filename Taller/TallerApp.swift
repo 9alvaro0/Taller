@@ -28,7 +28,7 @@ struct TallerApp: App {
     }
 }
 
-/// Menús y atajos: ⌘N, ⌘W, ⌘K, ⌘D, ⌘[ y ⌘], ⌘1…⌘9.
+/// Menús y atajos: ⌘N, ⌘W, ⌘K, ⌘D, ⌘[ y ⌘] (o ⌘⌥← y ⌘⌥→), ⌘1…⌘9.
 private struct TallerCommands: Commands {
     let model: AppModel
     let actions: AppActions
@@ -52,6 +52,11 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("[")
             Button("Panel derecho") { actions.focus(.secondary) }
                 .keyboardShortcut("]")
+            // En teclado español [ y ] necesitan ⌥: alternativa con flechas.
+            Button("Panel izquierdo") { actions.focus(.primary) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Button("Panel derecho") { actions.focus(.secondary) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
             Divider()
             ForEach(1...9, id: \.self) { n in
                 Button("Sesión \(n)") { actions.selectNumber(n) }
