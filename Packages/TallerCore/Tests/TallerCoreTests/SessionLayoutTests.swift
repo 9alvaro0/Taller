@@ -104,6 +104,38 @@ import Testing
 
     // MARK: statusAfterLaunch / launchesClaude
 
+    // MARK: moveOffsets (arrastrar en la barra lateral)
+
+    /// Registro con `n` sesiones; aplica el movimiento calculado y devuelve el orden nuevo
+    /// como índices del orden original.
+    private func reorder(_ n: Int, moving: Int, onto: Int) throws -> [Int] {
+        var reg = SessionRegistry()
+        let ids = (0..<n).map { reg.add(path: "/tmp/mv-\($0)").record.id }
+        let m = try #require(SessionLayout.moveOffsets(moving: ids[moving], onto: ids[onto], order: ids))
+        reg.move(fromOffsets: m.fromOffsets, toOffset: m.toOffset)
+        return reg.records.map { r in ids.firstIndex(of: r.id)! }
+    }
+
+    @Test func arrastrarHaciaArribaQuedaEnElSitioDelDestino() throws {
+        #expect(try reorder(4, moving: 3, onto: 1) == [0, 3, 1, 2])
+    }
+
+    @Test func arrastrarHaciaAbajoQuedaEnElSitioDelDestino() throws {
+        #expect(try reorder(4, moving: 0, onto: 2) == [1, 2, 0, 3])
+    }
+
+    @Test func arrastrarAlUltimoLoDejaAlFinal() throws {
+        #expect(try reorder(3, moving: 0, onto: 2) == [1, 2, 0])
+        #expect(try reorder(3, moving: 2, onto: 0) == [2, 0, 1])
+    }
+
+    @Test func arrastrarSobreSiMismaODesconocidaNoHaceNada() {
+        let ids = (0..<3).map { _ in UUID() }
+        #expect(SessionLayout.moveOffsets(moving: ids[1], onto: ids[1], order: ids) == nil)
+        #expect(SessionLayout.moveOffsets(moving: UUID(), onto: ids[1], order: ids) == nil)
+        #expect(SessionLayout.moveOffsets(moving: ids[1], onto: UUID(), order: ids) == nil)
+    }
+
     @Test func estadoTrasLanzar() {
         #expect(SessionLayout.statusAfterLaunch(launchesClaude: true, now: now) == .idle(since: now))
         #expect(SessionLayout.statusAfterLaunch(launchesClaude: false, now: now) == .claudeExited)

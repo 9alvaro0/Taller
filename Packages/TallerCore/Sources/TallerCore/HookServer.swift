@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import os
 
 /// Servidor local sobre socket Unix. Una conexión = un `HookEnvelope` en JSON, hasta EOF.
 /// Los datos no decodificables se descartan sin avisar. Las conexiones se procesan en
@@ -18,7 +19,19 @@ public final class HookServer: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
 
-    public init(socketPath: String) throws {
+    /// Cómo terminó el bucle de accept.
+    enum LoopExit: Equatable {
+        /// Lo paró `stop()`.
+        case stopped
+        /// El socket de escucha dejó de servir; el texto dice por qué.
+        case failed(String)
+    }
+
+    private static let log = Logger(subsystem: "local.taller.core", category: "HookServer")
+
+    /// `onFailure` se llama una vez, desde el hilo del bucle, si el socket de escucha deja
+    /// de servir (POLLERR, POLLHUP, POLLNVAL o un error de `poll`). No se llama tras `stop()`.
+    public init(socketPath: String, onFailure: (@Sendable (String) -> Void)? = nil) throws {
         self.socketPath = socketPath
         let listenFD = try UnixSocket.listen(path: socketPath)
 
@@ -38,10 +51,14 @@ public final class HookServer: @unchecked Sendable {
         let continuation = cont!
         let done = loopDone
         let thread = Thread {
-            HookServer.acceptLoop(listenFD: listenFD, wakeFD: wakeRead, continuation: continuation)
+            let exit = HookServer.acceptLoop(listenFD: listenFD, wakeFD: wakeRead, continuation: continuation)
             // El hilo del bucle es el dueño de estos fds: nadie más puede cerrarlos mientras se usan.
             close(listenFD)
             close(wakeRead)
+            if case .failed(let reason) = exit {
+                HookServer.log.error("El canal de hooks se ha cerrado: \(reason, privacy: .public)")
+                onFailure?(reason)
+            }
             done.signal()
         }
         thread.name = "taller.hookserver.accept"
@@ -50,22 +67,27 @@ public final class HookServer: @unchecked Sendable {
 
     deinit { stop() }
 
-    private static func acceptLoop(
+    static func acceptLoop(
         listenFD: Int32,
         wakeFD: Int32,
         continuation: AsyncStream<HookEnvelope>.Continuation
-    ) {
+    ) -> LoopExit {
         while true {
             var fds = [
                 pollfd(fd: listenFD, events: Int16(POLLIN), revents: 0),
                 pollfd(fd: wakeFD, events: Int16(POLLIN), revents: 0),
             ]
             let ready = poll(&fds, 2, -1)
-            if ready < 0 { if errno == EINTR { continue } else { return } }
-            if fds[1].revents != 0 { return }
+            if ready < 0 {
+                let e = errno
+                if e == EINTR { continue }
+                return .failed("poll: \(String(cString: strerror(e))) (errno \(e))")
+            }
+            if fds[1].revents != 0 { return .stopped }
             if fds[0].revents & Int16(POLLIN) == 0 {
                 // POLLERR/POLLHUP/POLLNVAL sin datos: el socket de escucha ya no sirve.
-                if fds[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL) != 0 { return }
+                let bad = fds[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL)
+                if bad != 0 { return .failed(describe(revents: bad)) }
                 continue
             }
 
@@ -91,6 +113,14 @@ public final class HookServer: @unchecked Sendable {
                 continuation.yield(envelope)
             }
         }
+    }
+
+    static func describe(revents: Int16) -> String {
+        var names: [String] = []
+        if revents & Int16(POLLERR) != 0 { names.append("POLLERR") }
+        if revents & Int16(POLLHUP) != 0 { names.append("POLLHUP") }
+        if revents & Int16(POLLNVAL) != 0 { names.append("POLLNVAL") }
+        return "el socket de escucha devolvió \(names.joined(separator: "|"))"
     }
 
     /// Para el bucle, espera a que cierre sus fds, borra el socket y termina el stream.

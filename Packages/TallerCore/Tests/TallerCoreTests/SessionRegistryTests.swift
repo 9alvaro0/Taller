@@ -36,6 +36,54 @@ import Testing
         #expect(r.isNew == SessionRegistry.volumeIsCaseSensitive(at: base.path))
     }
 
+    /// Carpeta real y un symlink a ella en un directorio temporal nuevo.
+    private func makeFolderAndLink() throws -> (base: URL, real: URL, link: URL) {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taller-link-\(UUID().uuidString)")
+        let real = base.appendingPathComponent("repo-real")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("atajo")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        return (base, real, link)
+    }
+
+    @Test func symlinkAUnaCarpetaAbiertaSeleccionaEsaSesion() throws {
+        let (base, real, link) = try makeFolderAndLink()
+        defer { try? FileManager.default.removeItem(at: base) }
+        var reg = SessionRegistry()
+        let a = reg.add(path: real.path)
+        let b = reg.add(path: link.path)
+        #expect(a.isNew)
+        #expect(!b.isNew)
+        #expect(b.record.id == a.record.id)
+        #expect(reg.records.count == 1)
+    }
+
+    @Test func sesionNuevaDesdeSymlinkConservaElNombreDelSymlink() throws {
+        let (base, real, link) = try makeFolderAndLink()
+        defer { try? FileManager.default.removeItem(at: base) }
+        var reg = SessionRegistry()
+        let r = reg.add(path: link.path + "/")
+        #expect(r.isNew)
+        #expect(r.record.path == link.standardizedFileURL.path)
+        #expect((r.record.path as NSString).lastPathComponent == "atajo")
+        // Y la carpeta real ya no crea otra sesión.
+        #expect(!reg.add(path: real.path).isNew)
+    }
+
+    @Test func registrosCargadosSeComparanResueltos() throws {
+        let (base, real, link) = try makeFolderAndLink()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let url = base.appendingPathComponent("sessions.json")
+        var reg = SessionRegistry()
+        reg.add(path: link.path)
+        try reg.save(to: url)
+        var loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records.first?.path.hasSuffix("/atajo") == true)
+        #expect(!loaded.add(path: real.path).isNew)
+        #expect(loaded.records.count == 1)
+    }
+
     @Test func volumenDesconocidoSeTrataSinDistinguirMayusculas() {
         #expect(!SessionRegistry.volumeIsCaseSensitive(at: "/no/existe/\(UUID().uuidString)"))
     }

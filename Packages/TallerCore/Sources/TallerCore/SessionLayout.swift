@@ -56,6 +56,16 @@ public enum SessionLayout {
         return (attention, others)
     }
 
+    /// Movimiento al soltar `moving` sobre la fila `onto` en la lista completa `order`:
+    /// la sesión arrastrada ocupa el sitio del destino (antes de él si sube, después si
+    /// baja). Listo para `SessionRegistry.move`. `nil` si son la misma o falta alguna.
+    public static func moveOffsets(moving: UUID, onto target: UUID, order: [UUID]) -> (fromOffsets: IndexSet, toOffset: Int)? {
+        guard moving != target,
+              let from = order.firstIndex(of: moving),
+              let to = order.firstIndex(of: target) else { return nil }
+        return (IndexSet(integer: from), to > from ? to + 1 : to)
+    }
+
     /// Cerrar una sesión pide confirmación solo si está trabajando.
     public static func closeNeedsConfirmation(_ status: SessionStatus) -> Bool {
         if case .working = status { return true }
