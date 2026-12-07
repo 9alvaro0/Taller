@@ -8,6 +8,9 @@ struct SessionToolbar: View {
     let sessionCount: Int
     let actions: AppActions
 
+    /// `/clear` pendiente de confirmar desde el menú del chip de contexto.
+    @State private var confirmClear = false
+
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 14) {
@@ -29,7 +32,7 @@ struct SessionToolbar: View {
                 }
                 StatusPill(status: session.status)
                 if let usage = session.tokenUsage {
-                    tokensChip(usage, gauge: session.contextGauge)
+                    contextControl(usage, gauge: session.contextGauge)
                 }
             }
             .layoutPriority(1)
@@ -72,6 +75,45 @@ struct SessionToolbar: View {
         .help(worktree ? "Worktree en la rama \(branch)" : "Rama \(branch)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(worktree ? "Worktree, rama \(branch)" : "Rama \(branch)")
+    }
+
+    /// El chip de contexto; desde el 70 % es un menú con lo que conviene hacer (`ContextActions`).
+    /// Solo con Claude Code abierto: las órdenes se escriben en su terminal.
+    @ViewBuilder
+    private func contextControl(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
+        let options = ContextActions.actions(level: gauge?.level ?? .normal,
+                                             handoffAvailable: ContextActions.handoffAvailable())
+        if options.isEmpty || !actions.canSendPrompt(to: session) {
+            tokensChip(usage, gauge: gauge)
+        } else {
+            Menu {
+                Section("Contexto al \(gauge?.percent ?? 0) %") {
+                    ForEach(options, id: \.command) { option in
+                        Button("\(option.title) (\(option.command))") {
+                            if option.needsConfirmation {
+                                confirmClear = true
+                            } else {
+                                actions.sendPrompt(option.command)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                tokensChip(usage, gauge: gauge)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .confirmationDialog("¿Empezar una conversación nueva en \(session.displayName)?",
+                                isPresented: $confirmClear) {
+                Button("Empezar de cero (/clear)", role: .destructive) {
+                    actions.sendPrompt("/clear")
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("Claude Code olvidará la conversación actual. Si quieres conservar el estado, guarda antes un handoff.")
+            }
+        }
     }
 
     /// Contexto ocupado en % (color según 50 / 70 / 85 %). La ayuda da el desglose de tokens.
