@@ -54,8 +54,13 @@ enum Theme {
     static let searchBackground = Color(dark: 0x18191D, light: 0xFFFFFF)
     static let footerButtonBackground = Color(dark: 0x1B1D21, light: 0xE9EBEE)
     static let chipBackground = Color(dark: 0x17191D, light: 0xECEEF1)
-    static let selectedRow = Color(dark: 0x1B2232, light: 0xE2EAF8)
+    /// Selección plana y neutra, como la de las barras laterales de macOS (sin borde).
+    static let selectedRow = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.09)
     static let selectedRowBorder = Color(dark: 0x30456B, light: 0xA8BFE8)
+    /// Fondo al pasar el ratón por filas y botones sin marco.
+    static let hoverFill = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.05)
+    /// Relleno de campos y botones discretos (sin borde).
+    static let quietFill = Color(dark: 0xFFFFFF, light: 0x000000).opacity(0.06)
 
     // MARK: Texto
 
@@ -236,7 +241,7 @@ struct StatusDot: View {
     }
 }
 
-/// Píldora de estado de la barra superior.
+/// Estado de la barra superior: punto y texto, sin cápsula de color.
 struct StatusPill: View {
     let status: SessionStatus
 
@@ -246,10 +251,53 @@ struct StatusPill: View {
             StatusDot(color: style.dot)
             Text(SessionText.stateLabel(status))
         }
-        .font(Theme.chrome(12, .medium))
-        .foregroundStyle(style.pillForeground)
-        .padding(.horizontal, 9)
-        .frame(height: 24)
-        .background(style.pillBackground, in: Capsule())
+        .font(Theme.chrome(12))
+        .foregroundStyle(isWaiting ? Theme.attentionTitle : Theme.secondaryText)
+    }
+
+    private var isWaiting: Bool {
+        if case .waiting = status { return true }
+        return false
+    }
+}
+
+/// Fondo translúcido nativo de macOS (el de las barras laterales de Finder o Xcode).
+struct VisualEffectBackground: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+    }
+}
+
+/// Fondo que aparece al pasar el ratón; para botones y filas sin marco.
+struct HoverHighlight: ViewModifier {
+    var cornerRadius: CGFloat = 6
+    var isOn = false
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(fill, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .onHover { hovering = $0 }
+    }
+
+    private var fill: Color {
+        if isOn { return Theme.selectedRow }
+        return hovering ? Theme.hoverFill : .clear
+    }
+}
+
+extension View {
+    func hoverHighlight(cornerRadius: CGFloat = 6, isOn: Bool = false) -> some View {
+        modifier(HoverHighlight(cornerRadius: cornerRadius, isOn: isOn))
     }
 }

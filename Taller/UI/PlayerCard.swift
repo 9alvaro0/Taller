@@ -14,13 +14,13 @@ struct PlayerCard: View {
 
     var body: some View {
         content
-            .padding(12)
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(palette.background), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(palette.border)))
+            .background(Color(palette.background), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(palette.border)))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: palette)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Reproductor de Spotify")
     }
@@ -95,15 +95,15 @@ struct PlayerCard: View {
     // MARK: Canción
 
     private func trackView(_ track: TrackInfo) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             if player.artworkExpanded {
                 artworkButton(size: 168, radius: 10)
                     .frame(maxWidth: .infinity)
                     .transition(.opacity)
             }
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 if !player.artworkExpanded {
-                    artworkButton(size: 72, radius: 8)
+                    artworkButton(size: 44, radius: 5)
                         .transition(.opacity)
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -115,7 +115,7 @@ struct PlayerCard: View {
                             .foregroundStyle(Color(palette.secondaryText))
                     }
                     Text(track.name)
-                        .font(Theme.chrome(15, .semibold))
+                        .font(Theme.chrome(13, .semibold))
                         .foregroundStyle(Color(palette.primaryText))
                     if !state.subtitle.isEmpty {
                         Text(state.subtitle)
@@ -198,13 +198,13 @@ struct PlayerCard: View {
     // MARK: Botones
 
     private var controls: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 14) {
             iconButton("backward.end.fill", label: "Anterior", action: player.previous)
             Button(action: player.playPause) {
                 Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color(palette.background))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 30, height: 30)
                     .background(Color(palette.primaryText), in: Circle())
                     .contentShape(Circle())
             }
@@ -219,9 +219,9 @@ struct PlayerCard: View {
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color(palette.primaryText))
-                .frame(width: 36, height: 36)
+                .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .cardButton()

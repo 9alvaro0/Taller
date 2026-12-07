@@ -12,6 +12,8 @@ struct SessionRow: View {
     var isDropTarget = false
     let actions: AppActions
 
+    @State private var hovering = false
+
     var body: some View {
         Button { actions.select(session.id) } label: {
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -19,6 +21,7 @@ struct SessionRow: View {
             }
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .contextMenu {
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
             if session.git != nil {
@@ -40,12 +43,13 @@ struct SessionRow: View {
 
     private func content(activity: String) -> some View {
         let style = Theme.style(for: session.status)
-        return HStack(alignment: .top, spacing: 10) {
-            RepoAvatarView(name: session.displayName)
-            VStack(alignment: .leading, spacing: 3) {
+        return HStack(alignment: .top, spacing: 9) {
+            RepoAvatarView(name: session.displayName, size: 22)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(session.displayName)
-                        .font(Theme.chrome(13, .medium))
+                        .font(Theme.chrome(13, isSelected ? .semibold : .medium))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
@@ -55,10 +59,12 @@ struct SessionRow: View {
                             .foregroundStyle(Theme.context(gauge.level))
                             .help("Contexto al \(gauge.percent) %: \(gauge.level.advice)")
                     }
+                    // El atajo solo se ve al pasar el ratón: así la lista no se llena de ⌘1…⌘9.
                     if let shortcut {
                         Text("⌘\(shortcut)")
-                            .font(Theme.mono(11))
+                            .font(Theme.chrome(11))
                             .foregroundStyle(Theme.mutedText)
+                            .opacity(hovering ? 1 : 0)
                     }
                 }
                 if let git = session.git {
@@ -74,7 +80,7 @@ struct SessionRow: View {
                         }
                         let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
                         if !sync.isEmpty {
-                            Text(sync).foregroundStyle(Theme.accentText).fixedSize()
+                            Text(sync).foregroundStyle(Theme.tertiaryText).fixedSize()
                         }
                     }
                     .font(Theme.mono(11))
@@ -89,28 +95,26 @@ struct SessionRow: View {
                 .foregroundStyle(style.activity)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(isDropTarget ? Theme.accent : rowBorder, lineWidth: isDropTarget ? 1.5 : 1)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(activity: activity))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Seleccionada: fondo y borde completos. Panel derecho: los mismos a media opacidad.
+    /// Seleccionada: fondo plano. Panel derecho: el mismo a media opacidad. Encima: el de hover.
     private var rowBackground: Color {
         if isSelected { return Theme.selectedRow }
-        return isSecondary ? Theme.selectedRow.opacity(0.5) : .clear
-    }
-
-    private var rowBorder: Color {
-        if isSelected { return Theme.selectedRowBorder }
-        return isSecondary ? Theme.selectedRowBorder.opacity(0.5) : .clear
+        if isSecondary { return Theme.selectedRow.opacity(0.5) }
+        return hovering ? Theme.hoverFill : .clear
     }
 
     private func accessibilityText(activity: String) -> String {

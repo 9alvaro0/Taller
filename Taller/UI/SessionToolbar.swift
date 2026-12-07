@@ -10,9 +10,9 @@ struct SessionToolbar: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Text(session.displayName)
-                    .font(Theme.chrome(15, .semibold))
+                    .font(Theme.chrome(14, .semibold))
                     .lineLimit(1)
                 if let git = session.git {
                     branchChip(git.branch, worktree: git.isLinkedWorktree)
@@ -21,7 +21,7 @@ struct SessionToolbar: View {
                     if !sync.isEmpty {
                         Text(sync)
                             .font(Theme.mono(12))
-                            .foregroundStyle(Theme.accentText)
+                            .foregroundStyle(Theme.tertiaryText)
                             .lineLimit(1)
                             .help("Respecto a la rama remota: " + SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
                             .accessibilityLabel(SessionText.aheadBehindSummary(ahead: git.ahead, behind: git.behind))
@@ -36,7 +36,7 @@ struct SessionToolbar: View {
 
             Spacer(minLength: 0)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 // Siempre habilitado; con una sola sesión la ayuda lo explica y no hace nada.
                 iconButton("rectangle.split.2x1",
                            label: SessionText.splitActionTitle(isSplit: isSplit, sessionCount: sessionCount) ?? "Dividir pantalla",
@@ -53,25 +53,22 @@ struct SessionToolbar: View {
                 .disabled(session.folderMissing)
             }
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 16)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
         .frame(height: Theme.toolbarHeight)
     }
 
     private func branchChip(_ branch: String, worktree: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: worktree ? "square.on.square.dashed" : "arrow.triangle.branch")
                 .font(.system(size: 11))
+                .foregroundStyle(Theme.mutedText)
             Text(branch)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
         .font(Theme.mono(12))
-        .foregroundStyle(Theme.branchText)
-        .padding(.horizontal, 8)
-        .frame(height: 24)
-        .background(Theme.chipBackground, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+        .foregroundStyle(Theme.secondaryText)
         .help(worktree ? "Worktree en la rama \(branch)" : "Rama \(branch)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(worktree ? "Worktree, rama \(branch)" : "Rama \(branch)")
@@ -90,11 +87,14 @@ struct SessionToolbar: View {
         ]
         let level = gauge?.level ?? .normal
         return HStack(spacing: 5) {
-            Image(systemName: level >= .warning ? "exclamationmark.triangle.fill" : "gauge.with.dots.needle.50percent")
-                .font(.system(size: 10, weight: .semibold))
-            Text(gauge.map { "\($0.percent) % ctx" } ?? SessionText.tokens(usage.total))
+            if level >= .warning {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            Text(gauge.map { "\($0.percent) % contexto" } ?? SessionText.tokens(usage.total))
         }
-        .font(Theme.mono(12, level >= .warning ? .semibold : .regular))
+        .font(Theme.chrome(12, level >= .warning ? .semibold : .regular))
+        .monospacedDigit()
         .foregroundStyle(Theme.context(level))
         .lineLimit(1)
         .help(lines.joined(separator: "\n"))
@@ -121,15 +121,11 @@ struct SessionToolbar: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(Theme.iconText)
-                .frame(width: 34, height: 34)
-                .background(isOn ? Theme.selectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(isOn ? Theme.selectedRowBorder : Theme.controlBorder)
-                )
+                .font(.system(size: 13))
+                .foregroundStyle(isOn ? Theme.text : Theme.tertiaryText)
+                .frame(width: 30, height: 28)
                 .contentShape(Rectangle())
+                .hoverHighlight(isOn: isOn)
         }
         .buttonStyle(.plain)
         .help(help)
