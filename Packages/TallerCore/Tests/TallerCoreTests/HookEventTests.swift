@@ -61,6 +61,12 @@ import Testing
         #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"prompt_input_exit"}"#)) == .processExited)
     }
 
+    @Test func parseSessionEndClearIsIgnored() {
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"clear"}"#)) == nil)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"logout"}"#)) == .processExited)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data("{}")) == .processExited)
+    }
+
     @Test func parseUnknownAndBroken() {
         #expect(HookEvent.parse(event: "Foo", payload: data("{}")) == nil)
         #expect(HookEvent.parse(event: "PreToolUse", payload: data("{not json")) == nil)

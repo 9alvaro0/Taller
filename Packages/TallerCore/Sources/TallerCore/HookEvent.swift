@@ -55,6 +55,8 @@ public enum HookEvent: Equatable, Sendable {
             return .stop
         case "SessionEnd":
             // Claude Code ha terminado (p. ej. `/exit`) aunque la shell siga viva.
+            // `/clear` también dispara SessionEnd, pero Claude Code sigue abierto.
+            if json["reason"] as? String == "clear" { return nil }
             return .processExited
         default:
             return nil
