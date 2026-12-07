@@ -207,7 +207,8 @@ final class AppModel {
         guard let s = session(id), s.status == .claudeExited, !s.shellExited,
               let terminal = s.terminal,
               let record = registry.records.first(where: { $0.id == id }) else { return }
-        terminal.send(text: LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
+        // Ctrl-U borra lo que hubiera a medio escribir en la línea antes de la orden.
+        terminal.send(text: "\u{15}" + LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
     }
 
     /// Alguna sesión está trabajando o esperando respuesta.
@@ -344,7 +345,11 @@ final class AppModel {
     // MARK: Git
 
     private func refreshGit(_ id: UUID) {
-        guard let s = session(id), !s.gitRefreshInFlight else { return }
+        guard let s = session(id) else { return }
+        if s.gitRefreshInFlight {
+            s.gitRefreshPending = true
+            return
+        }
         s.gitRefreshInFlight = true
         let url = URL(fileURLWithPath: s.record.path)
         Task { [weak s] in
@@ -352,6 +357,9 @@ final class AppModel {
             let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
             guard let s else { return }
             s.gitRefreshInFlight = false
+            let repeatRefresh = s.gitRefreshPending
+            s.gitRefreshPending = false
+            defer { if repeatRefresh { self.refreshGit(id) } }
             // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
             let info = result.applied(to: s.git)
             if s.git != info { s.git = info }

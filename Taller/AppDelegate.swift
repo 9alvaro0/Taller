@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             instanceLock = lock
             return
         }
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Taller ya está abierto"

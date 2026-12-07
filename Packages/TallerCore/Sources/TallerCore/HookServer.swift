@@ -63,10 +63,21 @@ public final class HookServer: @unchecked Sendable {
             let ready = poll(&fds, 2, -1)
             if ready < 0 { if errno == EINTR { continue } else { return } }
             if fds[1].revents != 0 { return }
-            guard fds[0].revents & Int16(POLLIN) != 0 else { continue }
+            if fds[0].revents & Int16(POLLIN) == 0 {
+                // POLLERR/POLLHUP/POLLNVAL sin datos: el socket de escucha ya no sirve.
+                if fds[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL) != 0 { return }
+                continue
+            }
 
             let client = accept(listenFD, nil, nil)
-            if client < 0 { continue }
+            if client < 0 {
+                // Sin descriptores o memoria: pausa breve para no girar al 100 % de CPU.
+                switch errno {
+                case EMFILE, ENFILE, ENOBUFS, ENOMEM: usleep(100_000)
+                default: break
+                }
+                continue
+            }
             _ = fcntl(client, F_SETFD, FD_CLOEXEC)
             UnixSocket.setNonBlocking(client)
             // Lectura en el propio hilo de accept: preserva el orden de llegada.

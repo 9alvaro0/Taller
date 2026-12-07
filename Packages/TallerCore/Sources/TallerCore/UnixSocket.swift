@@ -52,13 +52,17 @@ public enum UnixSocket {
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
 
+        // Con umask 0o177 el socket nace ya como 0600, sin ventana con permisos más abiertos.
+        let previousMask = umask(0o177)
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
+        let bindErrno = errno
+        umask(previousMask)
         guard bound == 0 else {
-            let e = errno; close(fd)
+            let e = bindErrno; close(fd)
             throw UnixSocketError.syscall("bind", errno: e)
         }
         guard chmod(path, 0o600) == 0 else {
@@ -89,7 +93,8 @@ public enum UnixSocket {
             }
         }
         if result == 0 { return fd }
-        guard errno == EINPROGRESS || errno == EAGAIN else { close(fd); return nil }
+        // EAGAIN en un socket Unix significa cola de conexiones llena: es un fallo, no "en curso".
+        guard errno == EINPROGRESS else { close(fd); return nil }
 
         var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
         guard poll(&pfd, 1, timeoutMs) == 1 else { close(fd); return nil }

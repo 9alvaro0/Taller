@@ -77,7 +77,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let raw = response.notification.request.content.userInfo["sessionID"] as? String
         guard let raw, let id = UUID(uuidString: raw) else { return }
         await MainActor.run {
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             self.onOpenSession?(id)
         }
     }
