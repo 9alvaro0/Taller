@@ -31,8 +31,19 @@ public enum HookEvent: Equatable, Sendable {
 
     /// Devuelve `nil` si el evento es desconocido o el JSON está roto.
     public static func parse(event: String, payload: Data) -> HookEvent? {
-        guard let object = try? JSONSerialization.jsonObject(with: payload),
-              let json = object as? [String: Any] else { return nil }
+        let decoded = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any]
+
+        // `taller-hook` corta stdin en 1 MB: un payload enorme llega como JSON inválido.
+        // Los eventos que no necesitan campos se aceptan igualmente.
+        guard let json = decoded else {
+            switch event {
+            case "PostToolUse": return .postToolUse
+            case "Stop": return .stop
+            case "UserPromptSubmit": return .userPromptSubmit
+            case "SessionEnd": return .processExited
+            default: return nil
+            }
+        }
 
         switch event {
         case "SessionStart":
@@ -48,8 +59,18 @@ public enum HookEvent: Equatable, Sendable {
         case "Notification":
             let message = json["message"] as? String ?? ""
             let type = json["notification_type"] as? String
-            let idle = type == "idle_prompt"
-                || message.lowercased().contains("waiting for your input")
+            if let type {
+                // Lista blanca: solo los tipos que piden atención o son el recordatorio.
+                switch type {
+                case "permission_prompt", "elicitation_dialog":
+                    return .notification(message: message, isIdleReminder: false)
+                case "idle_prompt":
+                    return .notification(message: message, isIdleReminder: true)
+                default:
+                    return nil
+                }
+            }
+            let idle = message.lowercased().contains("waiting for your input")
             return .notification(message: message, isIdleReminder: idle)
         case "Stop":
             return .stop

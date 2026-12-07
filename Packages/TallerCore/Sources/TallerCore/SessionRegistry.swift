@@ -26,15 +26,31 @@ public struct SessionRegistry: Codable, Equatable, Sendable {
         if p == "~" || p.hasPrefix("~/") {
             p = NSHomeDirectory() + p.dropFirst()
         }
-        p = URL(fileURLWithPath: p).standardizedFileURL.path
+        p = URL(fileURLWithPath: p).standardizedFileURL.resolvingSymlinksInPath().path
         while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
         return p
+    }
+
+    /// `true` solo si se sabe que el volumen distingue mayúsculas; ante la duda, `false`.
+    /// Si la ruta no existe, consulta el ancestro existente más cercano.
+    static func volumeIsCaseSensitive(at path: String) -> Bool {
+        var url = URL(fileURLWithPath: path)
+        while !FileManager.default.fileExists(atPath: url.path), url.path != "/" {
+            url.deleteLastPathComponent()
+        }
+        let values = try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        return values?.volumeSupportsCaseSensitiveNames ?? false
+    }
+
+    private static func samePath(_ a: String, _ b: String, caseSensitive: Bool) -> Bool {
+        caseSensitive ? a == b : a.lowercased() == b.lowercased()
     }
 
     @discardableResult
     public mutating func add(path: String) -> (record: SessionRecord, isNew: Bool) {
         let normalized = Self.normalize(path)
-        if let existing = records.first(where: { $0.path == normalized }) {
+        let caseSensitive = Self.volumeIsCaseSensitive(at: normalized)
+        if let existing = records.first(where: { Self.samePath($0.path, normalized, caseSensitive: caseSensitive) }) {
             return (existing, false)
         }
         let record = SessionRecord(path: normalized)

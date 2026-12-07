@@ -14,6 +14,32 @@ import Testing
         #expect(reg.records[0].path == "/tmp/repo-a")
     }
 
+    @Test func addUnificaTmpYPrivateTmp() {
+        var reg = SessionRegistry()
+        let a = reg.add(path: "/tmp")
+        let b = reg.add(path: "/private/tmp")
+        #expect(a.isNew)
+        #expect(!b.isNew)
+        #expect(reg.records.count == 1)
+    }
+
+    @Test func addIgnoraMayusculasSoloSiElVolumenNoLasDistingue() throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taller-case-\(UUID().uuidString)")
+        let dir = base.appendingPathComponent("Repo")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        var reg = SessionRegistry()
+        reg.add(path: dir.path)
+        let other = base.appendingPathComponent("repo").path
+        let r = reg.add(path: other)
+        #expect(r.isNew == SessionRegistry.volumeIsCaseSensitive(at: base.path))
+    }
+
+    @Test func volumenDesconocidoSeTrataSinDistinguirMayusculas() {
+        #expect(!SessionRegistry.volumeIsCaseSensitive(at: "/no/existe/\(UUID().uuidString)"))
+    }
+
     @Test func addMantieLaRaiz() {
         var reg = SessionRegistry()
         #expect(reg.add(path: "/").record.path == "/")

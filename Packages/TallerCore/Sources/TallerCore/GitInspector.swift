@@ -125,14 +125,22 @@ public enum GitInspector {
         var value: Bool { lock.lock(); defer { lock.unlock() }; return fired }
     }
 
+    /// Entorno para git: sin las variables que redirigen el repo y con salida estable.
+    static func makeEnvironment(from base: [String: String]) -> [String: String] {
+        var env = base
+        for key in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CEILING_DIRECTORIES"] {
+            env.removeValue(forKey: key)
+        }
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["LC_ALL"] = "C"
+        return env
+    }
+
     private static func runGit(_ arguments: [String]) -> GitResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = arguments
-        var env = ProcessInfo.processInfo.environment
-        env["GIT_OPTIONAL_LOCKS"] = "0"
-        env["LC_ALL"] = "C"
-        process.environment = env
+        process.environment = makeEnvironment(from: ProcessInfo.processInfo.environment)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -143,7 +151,14 @@ public enum GitInspector {
         let flag = TimeoutFlag()
         let killer = DispatchWorkItem {
             flag.fire()
-            if process.isRunning { process.terminate() }
+            if process.isRunning {
+                process.terminate()
+                // Si git ignora SIGTERM, SIGKILL medio segundo después.
+                let pid = process.processIdentifier
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
+                    if process.isRunning { kill(pid, SIGKILL) }
+                }
+            }
         }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: killer)
 

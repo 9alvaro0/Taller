@@ -43,6 +43,28 @@ import Testing
         #expect(e == .notification(message: "Claude is Waiting For Your Input", isIdleReminder: true))
     }
 
+    @Test func parseNotificationTypesWaiting() {
+        for type in ["permission_prompt", "elicitation_dialog"] {
+            let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"waiting for your input","notification_type":"\#(type)"}"#))
+            #expect(e == .notification(message: "waiting for your input", isIdleReminder: false))
+        }
+    }
+
+    @Test func parseNotificationUnknownTypeIgnored() {
+        #expect(HookEvent.parse(event: "Notification", payload: data(#"{"message":"ok","notification_type":"auth_success"}"#)) == nil)
+    }
+
+    @Test func parseTruncatedPayloads() {
+        let broken = data(#"{"tool_response":"aaaa"#)
+        #expect(HookEvent.parse(event: "PostToolUse", payload: broken) == .postToolUse)
+        #expect(HookEvent.parse(event: "Stop", payload: broken) == .stop)
+        #expect(HookEvent.parse(event: "UserPromptSubmit", payload: broken) == .userPromptSubmit)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: broken) == .processExited)
+        #expect(HookEvent.parse(event: "PreToolUse", payload: broken) == nil)
+        #expect(HookEvent.parse(event: "Notification", payload: broken) == nil)
+        #expect(HookEvent.parse(event: "SessionStart", payload: broken) == nil)
+    }
+
     @Test func parseSessionStart() {
         let e = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"startup"}"#))
         #expect(e == .sessionStart(claudeSessionID: "abc"))
