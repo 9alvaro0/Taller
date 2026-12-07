@@ -26,7 +26,6 @@ final class AppModel {
     // MARK: Configuración
 
     static let gitRefreshInterval: Duration = .seconds(10)
-    static let tickInterval: Duration = .seconds(1)
 
     @ObservationIgnored private var registry: SessionRegistry
     @ObservationIgnored private let supportURL: URL
@@ -35,6 +34,8 @@ final class AppModel {
     private var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
     @ObservationIgnored private var hookServer: HookServer?
     @ObservationIgnored private var loops: [Task<Void, Never>] = []
+    @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var optionAsMeta = TerminalSession.optionAsMetaEnabled
 
     static let resumeKey = "resumeOnReopen"
     @ObservationIgnored private let notifier = Notifier()
@@ -63,6 +64,7 @@ final class AppModel {
 
         startHookServer()
         startLoops()
+        observeSettings()
 
         if let first = sessions.first {
             select(first.id)
@@ -199,14 +201,44 @@ final class AppModel {
         launchIfNeeded(id)
     }
 
-    /// Para el servidor de hooks fuera del hilo principal (`stop()` puede bloquear hasta 2 s).
-    func shutdown() {
+    /// Claude Code se ha cerrado pero la shell sigue viva: escribe en ella la orden que
+    /// retoma la conversación con `--settings`, para volver a tener estado en vivo.
+    func openClaude(_ id: UUID) {
+        guard let s = session(id), s.status == .claudeExited, !s.shellExited,
+              let terminal = s.terminal,
+              let record = registry.records.first(where: { $0.id == id }) else { return }
+        terminal.send(text: LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
+    }
+
+    /// Alguna sesión está trabajando o esperando respuesta.
+    var hasActiveSessions: Bool {
+        sessions.contains { s in
+            switch s.status {
+            case .working, .waiting: true
+            default: false
+            }
+        }
+    }
+
+    /// Al salir de la app: termina todas las terminales sin tocar `claudeWasRunning` (para
+    /// que la próxima apertura retome lo que estaba abierto) y guarda el registro.
+    ///
+    /// `HookServer.stop()` puede bloquear y no debe ir en el hilo principal; al salir no se
+    /// llama: el proceso termina igualmente y el siguiente arranque borra el socket viejo.
+    func prepareForTermination() {
         loops.forEach { $0.cancel() }
         loops = []
-        if let server = hookServer {
-            hookServer = nil
-            Task.detached { server.stop() }
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+            self.defaultsObserver = nil
         }
+        for s in sessions {
+            guard let terminal = s.terminal else { continue }
+            terminal.onProcessExit = nil
+            terminal.onKeypress = nil
+            terminal.terminate()
+        }
+        save()
     }
 
     // MARK: Hooks
@@ -282,13 +314,6 @@ final class AppModel {
     private func startLoops() {
         loops.append(Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: AppModel.tickInterval)
-                guard let self else { return }
-                self.tick()
-            }
-        })
-        loops.append(Task { [weak self] in
-            while !Task.isCancelled {
                 try? await Task.sleep(for: AppModel.gitRefreshInterval)
                 guard let self else { return }
                 self.visibleIDs.forEach { self.refreshGit($0) }
@@ -296,12 +321,22 @@ final class AppModel {
         })
     }
 
-    private func tick() {
-        let now = Date()
-        for s in sessions {
-            let next = s.status.tick(now: now)
-            if next != s.status { setStatus(s, next) }
+    // MARK: Ajustes
+
+    /// Aplica "Usar ⌥ como Meta" a todas las terminales vivas en cuanto cambia.
+    private func observeSettings() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyOptionAsMeta() }
         }
+    }
+
+    private func applyOptionAsMeta() {
+        let on = TerminalSession.optionAsMetaEnabled
+        guard on != optionAsMeta else { return }
+        optionAsMeta = on
+        sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
     }
 
     // MARK: Git
@@ -311,10 +346,12 @@ final class AppModel {
         s.gitRefreshInFlight = true
         let url = URL(fileURLWithPath: s.record.path)
         Task { [weak s] in
-            let info = await GitInspector.inspect(at: url)
+            let result = await GitInspector.check(at: url)
             let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
             guard let s else { return }
             s.gitRefreshInFlight = false
+            // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
+            let info = result.applied(to: s.git)
             if s.git != info { s.git = info }
             if s.xcodeProject != project { s.xcodeProject = project }
         }

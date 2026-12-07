@@ -90,9 +90,18 @@ struct PaneArea: View {
         return result
     }
 
+    /// Claude Code se ha cerrado pero la shell sigue viva: se ofrece volver a abrirlo.
+    private static func canOpenClaude(_ session: SessionModel) -> Bool {
+        session.status == .claudeExited && !session.shellExited && session.terminal != nil
+    }
+
+    private static func showsBottomBar(_ session: SessionModel) -> Bool {
+        session.shellExited || canOpenClaude(session)
+    }
+
     private func terminalRect(in content: CGRect, session: SessionModel) -> CGRect {
         let i = Self.terminalInsets
-        let bottom = i.bottom + (session.shellExited ? Self.reopenBarHeight : 0)
+        let bottom = i.bottom + (Self.showsBottomBar(session) ? Self.reopenBarHeight : 0)
         return CGRect(
             x: content.minX + i.leading,
             y: content.minY + i.top,
@@ -163,10 +172,21 @@ struct PaneArea: View {
                 .position(x: pane.content.midX, y: pane.content.midY)
                 .zIndex(3)
         } else if s.shellExited {
-            ReopenBar { actions.focus(pane.id); model.relaunch(s.id) }
-                .frame(width: pane.content.width, height: Self.reopenBarHeight)
-                .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
-                .zIndex(3)
+            PaneBottomBar(message: "La sesión ha terminado", buttonTitle: "Reabrir sesión") {
+                actions.focus(pane.id)
+                model.relaunch(s.id)
+            }
+            .frame(width: pane.content.width, height: Self.reopenBarHeight)
+            .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
+            .zIndex(3)
+        } else if Self.canOpenClaude(s) {
+            PaneBottomBar(message: "Claude Code se ha cerrado", buttonTitle: "Abrir Claude Code") {
+                actions.focus(pane.id)
+                model.openClaude(s.id)
+            }
+            .frame(width: pane.content.width, height: Self.reopenBarHeight)
+            .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
+            .zIndex(3)
         }
     }
 
@@ -245,17 +265,19 @@ private struct FolderMissingView: View {
     }
 }
 
-/// Barra al pie del panel cuando la shell ha terminado.
-private struct ReopenBar: View {
-    let onReopen: () -> Void
+/// Barra al pie del panel: la shell ha terminado, o Claude Code se ha cerrado en una shell viva.
+private struct PaneBottomBar: View {
+    let message: String
+    let buttonTitle: String
+    let action: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("La sesión ha terminado")
+            Text(message)
                 .font(Theme.chrome(13))
                 .foregroundStyle(Theme.secondaryText)
             Spacer(minLength: 0)
-            Button("Reabrir sesión", action: onReopen)
+            Button(buttonTitle, action: action)
         }
         .padding(.horizontal, 16)
         .background(Theme.searchBackground)

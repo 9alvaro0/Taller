@@ -3,8 +3,18 @@ import SwiftUI
 
 @main
 struct TallerApp: App {
-    @State private var model = AppModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var model = TallerApp.makeModel()
     @State private var windowState = WindowState()
+
+    /// Comprueba la instancia única antes de crear el modelo: si ya hay otro Taller abierto,
+    /// avisa y sale sin arrancar HookServer ni tocar ficheros.
+    private static func makeModel() -> AppModel {
+        AppDelegate.ensureSingleInstance()
+        let model = AppModel()
+        AppDelegate.model = model
+        return model
+    }
 
     private var actions: AppActions { AppActions(model: model, window: windowState) }
 

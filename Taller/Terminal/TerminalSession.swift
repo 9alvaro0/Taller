@@ -26,6 +26,21 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     static let foregroundColor = NSColor(srgbRed: 0xCF / 255, green: 0xD2 / 255, blue: 0xD6 / 255, alpha: 1)
     static let fontSize: CGFloat = 13.5
 
+    /// Clave de UserDefaults del ajuste "Usar ⌥ como Meta". Por defecto `false`: con ⌥ como
+    /// Meta no se pueden escribir `@ # | \ [ ] { } ~` en un teclado español.
+    static let optionAsMetaKey = "optionAsMeta"
+    /// Margen tras SIGHUP antes de forzar con SIGKILL.
+    static let killGracePeriod: TimeInterval = 2
+
+    static var optionAsMetaEnabled: Bool {
+        UserDefaults.standard.object(forKey: optionAsMetaKey) as? Bool ?? false
+    }
+
+    /// Aplica el ajuste de ⌥ como Meta a esta terminal (sin reiniciarla).
+    func setOptionAsMeta(_ on: Bool) {
+        terminalView.optionAsMetaKey = on
+    }
+
     init(record: SessionRecord, command: String, extraEnv: [String: String]) {
         self.record = record
         self.command = command
@@ -34,7 +49,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         self.terminalView = terminalView
         self.view = terminalView
 
-        terminalView.optionAsMetaKey = true
+        terminalView.optionAsMetaKey = Self.optionAsMetaEnabled
         terminalView.font = Self.terminalFont()
         terminalView.nativeBackgroundColor = Self.backgroundColor
         terminalView.nativeForegroundColor = Self.foregroundColor
@@ -54,17 +69,38 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         )
     }
 
+    /// Mata la sesión entera, no solo la shell: `SIGHUP` al grupo de procesos de la shell
+    /// (Claude Code y lo que haya lanzado), luego el `terminate()` de SwiftTerm (`SIGTERM`
+    /// a la shell) y, si a los 2 s queda algo vivo en el grupo, `SIGKILL` al grupo.
+    ///
+    /// SwiftTerm lanza la shell con `forkpty`, que hace `setsid`: la shell es líder de su
+    /// sesión y su pid es también el id del grupo. El pid sale de `LocalProcess.shellPid`.
     func terminate() {
+        let pgid = terminalView.process?.shellPid ?? 0
+        if pgid > 0 {
+            kill(-pgid, SIGHUP)
+        }
         terminalView.terminate()
+        guard pgid > 0 else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.killGracePeriod) {
+            if kill(-pgid, 0) == 0 {
+                kill(-pgid, SIGKILL)
+            }
+        }
+    }
+
+    /// Escribe texto en la terminal como si lo tecleara el usuario.
+    func send(text: String) {
+        terminalView.send(txt: text)
     }
 
     private func environment() -> [String] {
-        var env = ProcessInfo.processInfo.environment
-        env["TERM"] = "xterm-256color"
-        env["COLORTERM"] = "truecolor"
-        env["TALLER_SESSION_ID"] = record.id.uuidString
-        env.merge(extraEnv) { _, new in new }
-        return env.map { "\($0.key)=\($0.value)" }
+        TerminalEnvironment.make(
+            base: ProcessInfo.processInfo.environment,
+            sessionID: record.id,
+            extra: extraEnv,
+            locale: .current
+        ).map { "\($0.key)=\($0.value)" }
     }
 
     // MARK: LocalProcessTerminalViewDelegate
