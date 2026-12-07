@@ -9,6 +9,9 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
+    /// Panel de cambios (⌘⇧D) a la derecha, con la sesión con foco.
+    var changesOpen = false
+    @ObservationIgnored let changes = ChangesModel()
     /// Buscador de ⌘N abierto.
     var newSessionOpen = false
 
@@ -395,6 +398,12 @@ struct AppActions {
     func openInFinder(_ session: SessionModel) {
         NSWorkspace.shared.open(URL(fileURLWithPath: session.record.path, isDirectory: true))
     }
+
+    /// ⌘⇧D o clic en el resumen de cambios de la barra superior.
+    func toggleChanges() {
+        guard windowIsVisible else { return }
+        window.changesOpen.toggle()
+    }
 }
 
 /// Raíz de la ventana: barra lateral, barra superior, paneles y ⌘K.
@@ -405,6 +414,17 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var actions: AppActions { AppActions(model: model, window: window) }
+
+    private struct ChangesTrigger: Equatable {
+        let id: UUID
+        let git: GitInfo?
+    }
+
+    /// `nil` con el panel cerrado: así no se pregunta a git por nada que no se ve.
+    private var changesTrigger: ChangesTrigger? {
+        guard window.changesOpen, let focused = actions.focused else { return nil }
+        return ChangesTrigger(id: focused.id, git: focused.git)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -425,6 +445,18 @@ struct RootView: View {
                 PaneArea(model: model, window: window, actions: actions)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if window.changesOpen, let focused = actions.focused {
+                Rectangle().fill(Theme.border).frame(width: 1)
+                ChangesPanel(session: focused, changes: window.changes) {
+                    window.changesOpen = false
+                }
+            }
+        }
+        // Panel de cambios: sigue a la sesión con foco y se recarga cuando cambia su estado de git.
+        .onChange(of: changesTrigger, initial: true) { _, trigger in
+            guard let trigger, let focused = actions.focused else { return }
+            window.changes.show(sessionID: trigger.id, path: focused.record.path)
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)

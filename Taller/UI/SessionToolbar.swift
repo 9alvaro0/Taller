@@ -25,7 +25,11 @@ struct SessionToolbar: View {
                     .lineLimit(1)
                 if let git = session.git {
                     branchChip(git.branch, worktree: git.isLinkedWorktree)
-                    diff(git)
+                    Button(action: actions.toggleChanges) {
+                        diff(git)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Ver los cambios ⌘⇧D")
                     let sync = SessionText.aheadBehind(ahead: git.ahead, behind: git.behind)
                     if !sync.isEmpty {
                         Text(sync)
