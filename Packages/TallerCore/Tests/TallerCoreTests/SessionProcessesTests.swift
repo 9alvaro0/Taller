@@ -91,6 +91,21 @@ import Testing
         #expect(session.waitUntilEmpty())
     }
 
+    @Test func signalSessionNoTocaOtraSesion() throws {
+        let target = try SpawnedSession()
+        let other = try SpawnedSession()
+        try #require(target.waitForTwoGroups().count >= 2)
+        let otherPids = other.waitForTwoGroups()
+        try #require(otherPids.count >= 2)
+
+        SessionProcesses.signalSession(target.sid, SIGKILL)
+        #expect(target.waitUntilEmpty())
+        usleep(100_000)
+        let stillAlive = SessionProcesses.pids(inSession: other.sid)
+        #expect(Set(stillAlive) == Set(otherPids))
+        #expect(otherPids.allSatisfy { kill($0, 0) == 0 })
+    }
+
     @Test func killSurvivorsRematanLoQueIgnoraSIGHUP() throws {
         let session = try SpawnedSession(ignoreHUP: true)
         let pids = session.waitForTwoGroups()

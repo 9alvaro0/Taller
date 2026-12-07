@@ -29,10 +29,11 @@ public enum SessionProcesses {
         let ownGroup = getpgrp()
         var groups = Set<pid_t>()
         for pid in pids {
+            // Se vuelve a comprobar justo antes de actuar: el pid puede haber muerto y
+            // haberse reutilizado desde la enumeración.
+            guard getsid(pid) == sid else { continue }
             let pgid = getpgid(pid)
             if pgid > 1, pgid != ownGroup { groups.insert(pgid) }
-        }
-        for pid in pids {
             kill(pid, signal)
         }
         for pgid in groups {
@@ -63,15 +64,23 @@ public enum SessionProcesses {
     // MARK: libproc
 
     private static func allPids() -> [pid_t] {
-        // El número de procesos puede crecer entre las dos llamadas: se deja margen.
+        // El número de procesos puede crecer entre las dos llamadas: se deja margen y, si el
+        // búfer se llena del todo (puede haberse truncado), se repite con uno mayor.
         let estimate = proc_listallpids(nil, 0)
         guard estimate > 0 else { return [] }
-        var buffer = [pid_t](repeating: 0, count: Int(estimate) + 64)
-        let count = buffer.withUnsafeMutableBytes { raw in
-            proc_listallpids(raw.baseAddress, Int32(raw.count))
+        var capacity = Int(estimate) + 64
+        var buffer: [pid_t] = []
+        var count: Int32 = 0
+        for _ in 0..<4 {
+            buffer = [pid_t](repeating: 0, count: capacity)
+            count = buffer.withUnsafeMutableBytes { raw in
+                proc_listallpids(raw.baseAddress, Int32(raw.count))
+            }
+            guard count > 0 else { return [] }
+            if Int(count) < capacity { break }
+            capacity *= 2
         }
-        guard count > 0 else { return [] }
-        return Array(buffer.prefix(Int(count)))
+        return Array(buffer.prefix(min(Int(count), buffer.count)))
     }
 
     /// Un zombi ya no ejecuta nada (solo espera a que lo recojan) y no se puede matar.
