@@ -102,8 +102,6 @@ import Testing
         #expect(!SessionLayout.closeNeedsConfirmation(.claudeExited))
     }
 
-    // MARK: statusAfterLaunch / launchesClaude
-
     // MARK: moveOffsets (arrastrar en la barra lateral)
 
     /// Registro con `n` sesiones; aplica el movimiento calculado y devuelve el orden nuevo
@@ -135,6 +133,8 @@ import Testing
         #expect(SessionLayout.moveOffsets(moving: UUID(), onto: ids[1], order: ids) == nil)
         #expect(SessionLayout.moveOffsets(moving: ids[1], onto: UUID(), order: ids) == nil)
     }
+
+    // MARK: statusAfterLaunch / launchesClaude
 
     @Test func estadoTrasLanzar() {
         #expect(SessionLayout.statusAfterLaunch(launchesClaude: true, now: now) == .idle(since: now))

@@ -1,4 +1,6 @@
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Barra lateral: buscador ⌘K, grupo de atención, sesiones y pie con "Nueva sesión".
 struct SidebarView: View {
@@ -7,6 +9,8 @@ struct SidebarView: View {
 
     /// Fila sobre la que se está arrastrando otra sesión.
     @State private var dropTarget: UUID?
+    /// Fila que se está arrastrando (la última que empezó un arrastre).
+    @State private var dragging: UUID?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,11 +106,11 @@ struct SidebarView: View {
         }
     }
 
-    /// Arrastrar una fila de "Sesiones" sobre otra la coloca en su sitio. Se arrastra el id
-    /// de la sesión como texto; lo que no sea una sesión de este grupo se ignora.
+    /// Arrastrar una fila de "Sesiones" sobre otra la coloca en su sitio. Se arrastra un tipo
+    /// propio de la app (`SessionRowDrag`), no texto: la terminal y otras apps lo ignoran.
     private func reorderableRow(_ row: SessionRow, session: SessionModel) -> some View {
         row
-            .draggable(session.id.uuidString) {
+            .draggable(beginDrag(session)) {
                 Text(session.displayName)
                     .font(Theme.chrome(13, .medium))
                     .foregroundStyle(Theme.text)
@@ -114,19 +118,27 @@ struct SidebarView: View {
                     .padding(.vertical, 6)
                     .background(Theme.selectedRow, in: RoundedRectangle(cornerRadius: 8))
             }
-            .dropDestination(for: String.self) { items, _ in
+            .dropDestination(for: SessionRowDrag.self) { items, _ in
                 dropTarget = nil
-                guard let id = items.first.flatMap(UUID.init(uuidString:)),
+                dragging = nil
+                guard let id = items.first?.id, id != session.id,
                       model.others.contains(where: { $0.id == id }) else { return false }
                 model.move(id, onto: session.id)
                 return true
             } isTargeted: { targeted in
-                if targeted {
+                // La fila arrastrada no se resalta como destino de sí misma.
+                if targeted && session.id != dragging {
                     dropTarget = session.id
                 } else if dropTarget == session.id {
                     dropTarget = nil
                 }
             }
+    }
+
+    /// Se evalúa al empezar el arrastre: anota qué fila se arrastra.
+    private func beginDrag(_ session: SessionModel) -> SessionRowDrag {
+        dragging = session.id
+        return SessionRowDrag(id: session.id)
     }
 
     /// El canal local de hooks no se pudo abrir (o se cerró): las terminales funcionan, pero
@@ -194,6 +206,20 @@ struct SidebarView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.border).frame(height: 1)
         }
+    }
+}
+
+extension UTType {
+    /// Tipo privado de la app para arrastrar filas de la barra lateral (declarado en Info.plist).
+    static let tallerSessionRow = UTType(exportedAs: "local.taller.session-row")
+}
+
+/// Contenido de un arrastre de fila: solo el id de la sesión, en un tipo que nadie más acepta.
+struct SessionRowDrag: Codable, Transferable {
+    let id: UUID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .tallerSessionRow)
     }
 }
 

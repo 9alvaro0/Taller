@@ -14,7 +14,8 @@ public final class HookServer: @unchecked Sendable {
 
     private let socketPath: String
     private let continuation: AsyncStream<HookEnvelope>.Continuation
-    private let wakeWriteFD: Int32
+    /// Interno (no privado) para los tests.
+    let wakeWriteFD: Int32
     private let loopDone = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var stopped = false
@@ -43,6 +44,9 @@ public final class HookServer: @unchecked Sendable {
         for fd in pipeFDs { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
         let wakeRead = pipeFDs[0]
         self.wakeWriteFD = pipeFDs[1]
+        // Si el bucle ya cayó, el extremo de lectura está cerrado: el `write` de `stop()`
+        // daría SIGPIPE y mataría la app. Con esto devuelve EPIPE y ya está.
+        _ = fcntl(wakeWriteFD, F_SETNOSIGPIPE, 1)
 
         var cont: AsyncStream<HookEnvelope>.Continuation!
         self.envelopes = AsyncStream(bufferingPolicy: .unbounded) { cont = $0 }
@@ -51,14 +55,7 @@ public final class HookServer: @unchecked Sendable {
         let continuation = cont!
         let done = loopDone
         let thread = Thread {
-            let exit = HookServer.acceptLoop(listenFD: listenFD, wakeFD: wakeRead, continuation: continuation)
-            // El hilo del bucle es el dueño de estos fds: nadie más puede cerrarlos mientras se usan.
-            close(listenFD)
-            close(wakeRead)
-            if case .failed(let reason) = exit {
-                HookServer.log.error("El canal de hooks se ha cerrado: \(reason, privacy: .public)")
-                onFailure?(reason)
-            }
+            HookServer.runLoop(listenFD: listenFD, wakeFD: wakeRead, continuation: continuation, onFailure: onFailure)
             done.signal()
         }
         thread.name = "taller.hookserver.accept"
@@ -66,6 +63,27 @@ public final class HookServer: @unchecked Sendable {
     }
 
     deinit { stop() }
+
+    /// Cuerpo del hilo del bucle. Es el dueño de `listenFD` y `wakeFD` y los cierra al
+    /// terminar: nadie más puede cerrarlos mientras se usan. Si el bucle cae, lo deja en el
+    /// log, termina el stream (nadie más va a escribir en él) y llama a `onFailure`.
+    @discardableResult
+    static func runLoop(
+        listenFD: Int32,
+        wakeFD: Int32,
+        continuation: AsyncStream<HookEnvelope>.Continuation,
+        onFailure: (@Sendable (String) -> Void)?
+    ) -> LoopExit {
+        let exit = acceptLoop(listenFD: listenFD, wakeFD: wakeFD, continuation: continuation)
+        close(listenFD)
+        close(wakeFD)
+        if case .failed(let reason) = exit {
+            log.error("El canal de hooks se ha cerrado: \(reason, privacy: .public)")
+            continuation.finish()
+            onFailure?(reason)
+        }
+        return exit
+    }
 
     static func acceptLoop(
         listenFD: Int32,

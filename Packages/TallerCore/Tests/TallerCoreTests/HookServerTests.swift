@@ -273,6 +273,32 @@ import Testing
         #expect(HookServer.acceptLoop(listenFD: listen.read, wakeFD: wake.read, continuation: cont) == .stopped)
     }
 
+    @Test func falloDelBucleAvisaYTerminaElStream() async throws {
+        let wake = try makePipe()
+        defer { close(wake.write) }
+        let dead = try makePipe()
+        close(dead.read); close(dead.write)
+        let (stream, cont) = AsyncStream<HookEnvelope>.makeStream()
+        let failures = OSAllocatedUnfairLock<[String]>(initialState: [])
+        // `runLoop` cierra los dos fds de lectura al terminar.
+        let exit = HookServer.runLoop(listenFD: dead.read, wakeFD: wake.read, continuation: cont) { reason in
+            failures.withLock { $0.append(reason) }
+        }
+        #expect(exit != .stopped)
+        #expect(failures.withLock { $0 }.count == 1)
+        var received = 0
+        for await _ in stream { received += 1 }  // Termina porque el stream se ha cerrado.
+        #expect(received == 0)
+    }
+
+    @Test func escribirEnElPipeDeDespertarNoDaSIGPIPE() throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let server = try HookServer(socketPath: dir + "/s.sock")
+        defer { server.stop() }
+        #expect(fcntl(server.wakeWriteFD, F_GETNOSIGPIPE) == 1)
+    }
+
     @Test func stopNormalNoAvisaDeFallo() async throws {
         let dir = try shortTempDir()
         defer { try? FileManager.default.removeItem(atPath: dir) }

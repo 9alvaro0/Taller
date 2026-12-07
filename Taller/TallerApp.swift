@@ -44,8 +44,10 @@ private struct TallerCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Nueva sesión…", action: actions.newSession)
                 .keyboardShortcut("n")
+            // Con la ventana cerrada no se cierra nada que el usuario no ve.
             Button("Cerrar sesión", action: actions.closeFocused)
                 .keyboardShortcut("w")
+                .disabled(!actions.window.isVisible)
         }
 
         CommandMenu("Sesión") {
@@ -53,7 +55,7 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("k")
             Button(model.splitActionTitle ?? "Dividir pantalla", action: actions.toggleSplit)
                 .keyboardShortcut("d")
-                .disabled(model.splitActionTitle == nil)
+                .disabled(!actions.window.isVisible || model.splitActionTitle == nil)
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")
