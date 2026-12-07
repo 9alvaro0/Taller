@@ -86,6 +86,9 @@ private struct TallerCommands: Commands {
             Button(actions.focused?.auxVisible == true ? "Ocultar shell" : "Mostrar shell", action: actions.toggleAuxShell)
                 .keyboardShortcut("j")
                 .disabled(!actions.window.isVisible || actions.focused?.terminal == nil)
+            Button(actions.window.changesOpen ? "Ocultar cambios" : "Mostrar cambios", action: actions.toggleChanges)
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(!actions.window.isVisible || actions.focused == nil)
             Button("Nueva sesión en un worktree…") {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }

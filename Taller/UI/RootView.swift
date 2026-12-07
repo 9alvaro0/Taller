@@ -9,6 +9,9 @@ final class WindowState {
 
     var focusedPane: Pane = .primary
     var paletteOpen = false
+    /// Panel de cambios (⌘⇧D) a la derecha, con la sesión con foco.
+    var changesOpen = false
+    @ObservationIgnored let changes = ChangesModel()
     /// Buscador de ⌘N abierto.
     var newSessionOpen = false
 
@@ -395,6 +398,12 @@ struct AppActions {
     func openInFinder(_ session: SessionModel) {
         NSWorkspace.shared.open(URL(fileURLWithPath: session.record.path, isDirectory: true))
     }
+
+    /// ⌘⇧D o clic en el resumen de cambios de la barra superior.
+    func toggleChanges() {
+        guard windowIsVisible else { return }
+        window.changesOpen.toggle()
+    }
 }
 
 /// Raíz de la ventana: barra lateral, barra superior, paneles y ⌘K.
@@ -406,6 +415,44 @@ struct RootView: View {
 
     private var actions: AppActions { AppActions(model: model, window: window) }
 
+    private struct ChangesTrigger: Equatable {
+        let id: UUID
+        let gitChecks: Int
+    }
+
+    /// `nil` con el panel cerrado: así no se pregunta a git por nada que no se ve.
+    private var changesTrigger: ChangesTrigger? {
+        guard window.changesOpen, let focused = actions.focused else { return nil }
+        return ChangesTrigger(id: focused.id, gitChecks: focused.gitChecks)
+    }
+
+    private var mainColumn: some View {
+        VStack(spacing: 0) {
+            if let focused = actions.focused {
+                SessionToolbar(session: focused, isSplit: model.isSplit,
+                               sessionCount: model.sessions.count, actions: actions)
+            } else {
+                Color.clear.frame(height: Theme.toolbarHeight)
+            }
+            Rectangle().fill(Theme.border).frame(height: 1)
+            PaneArea(model: model, window: window, actions: actions)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func changesPanel(_ session: SessionModel) -> some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Theme.border).frame(width: 1)
+            ChangesPanel(session: session, changes: window.changes) {
+                window.changesOpen = false
+            }
+        }
+    }
+
+    /// Ancho mínimo que se deja a las terminales al abrir el panel de cambios. Si no cabe a su
+    /// lado, el panel se superpone por la derecha en vez de estrecharlas.
+    private static let minimumPaneWidth: CGFloat = 520
+
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(model: model, actions: actions, player: player)
@@ -414,17 +461,27 @@ struct RootView: View {
                     Rectangle().fill(Theme.border).frame(width: 1)
                 }
 
-            VStack(spacing: 0) {
-                if let focused = actions.focused {
-                    SessionToolbar(session: focused, isSplit: model.isSplit,
-                                   sessionCount: model.sessions.count, actions: actions)
-                } else {
-                    Color.clear.frame(height: Theme.toolbarHeight)
+            GeometryReader { proxy in
+                let panelSession = window.changesOpen ? actions.focused : nil
+                let beside = proxy.size.width - ChangesPanel.width - 1 >= Self.minimumPaneWidth
+                HStack(spacing: 0) {
+                    mainColumn
+                    if let panelSession, beside {
+                        changesPanel(panelSession)
+                    }
                 }
-                Rectangle().fill(Theme.border).frame(height: 1)
-                PaneArea(model: model, window: window, actions: actions)
+                .overlay(alignment: .trailing) {
+                    if let panelSession, !beside {
+                        changesPanel(panelSession)
+                            .shadow(color: .black.opacity(0.25), radius: 12, x: -2)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // Panel de cambios: sigue a la sesión con foco y se recarga cuando cambia su estado de git.
+        .onChange(of: changesTrigger, initial: true) { _, trigger in
+            guard let trigger, let focused = actions.focused else { return }
+            window.changes.show(sessionID: trigger.id, path: focused.record.path)
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
