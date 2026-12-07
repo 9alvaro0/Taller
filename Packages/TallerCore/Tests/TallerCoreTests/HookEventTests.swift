@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+@testable import TallerCore
+
+@Suite struct HookEventTests {
+    private func data(_ json: String) -> Data { Data(json.utf8) }
+
+    @Test func activityBashShort() {
+        let a = HookEvent.activity(tool: "Bash", input: ["command": "xcodebuild -scheme ACME2 build"])
+        #expect(a == "Bash · xcodebuild -scheme ACME2 build")
+    }
+
+    @Test func activityBashTruncatesAt40() {
+        let cmd = String(repeating: "a", count: 60)
+        let a = HookEvent.activity(tool: "Bash", input: ["command": cmd])
+        #expect(a == "Bash · " + String(repeating: "a", count: 40) + "…")
+    }
+
+    @Test func activityEditWriteRead() {
+        let input: [String: Any] = ["file_path": "/a/b/PedidosViewModel.swift"]
+        #expect(HookEvent.activity(tool: "Edit", input: input) == "Editando PedidosViewModel.swift")
+        #expect(HookEvent.activity(tool: "MultiEdit", input: input) == "Editando PedidosViewModel.swift")
+        #expect(HookEvent.activity(tool: "Write", input: input) == "Editando PedidosViewModel.swift")
+        #expect(HookEvent.activity(tool: "Read", input: ["file_path": "/x/PedidosListView.swift"]) == "Leyendo PedidosListView.swift")
+    }
+
+    @Test func activityOtherToolReturnsName() {
+        #expect(HookEvent.activity(tool: "Grep", input: ["pattern": "x"]) == "Grep")
+    }
+
+    @Test func parseNotificationPermission() {
+        let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"Claude needs your permission to use Bash"}"#))
+        #expect(e == .notification(message: "Claude needs your permission to use Bash", isIdleReminder: false))
+    }
+
+    @Test func parseNotificationIdleByType() {
+        let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"hola","notification_type":"idle_prompt"}"#))
+        #expect(e == .notification(message: "hola", isIdleReminder: true))
+    }
+
+    @Test func parseNotificationIdleByMessage() {
+        let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"Claude is Waiting For Your Input"}"#))
+        #expect(e == .notification(message: "Claude is Waiting For Your Input", isIdleReminder: true))
+    }
+
+    @Test func parseSessionStart() {
+        let e = HookEvent.parse(event: "SessionStart", payload: data(#"{"session_id":"abc","source":"startup"}"#))
+        #expect(e == .sessionStart(claudeSessionID: "abc"))
+        #expect(HookEvent.parse(event: "SessionStart", payload: data("{}")) == .sessionStart(claudeSessionID: nil))
+    }
+
+    @Test func parsePreToolUse() {
+        let e = HookEvent.parse(event: "PreToolUse", payload: data(#"{"tool_name":"Read","tool_input":{"file_path":"/x/A.swift"}}"#))
+        #expect(e == .preToolUse(tool: "Read", activity: "Leyendo A.swift"))
+    }
+
+    @Test func parseSimpleEvents() {
+        #expect(HookEvent.parse(event: "UserPromptSubmit", payload: data("{}")) == .userPromptSubmit)
+        #expect(HookEvent.parse(event: "PostToolUse", payload: data("{}")) == .postToolUse)
+        #expect(HookEvent.parse(event: "Stop", payload: data("{}")) == .stop)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"prompt_input_exit"}"#)) == .processExited)
+    }
+
+    @Test func parseSessionEndClearIsIgnored() {
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"clear"}"#)) == nil)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data(#"{"reason":"logout"}"#)) == .processExited)
+        #expect(HookEvent.parse(event: "SessionEnd", payload: data("{}")) == .processExited)
+    }
+
+    @Test func parseUnknownAndBroken() {
+        #expect(HookEvent.parse(event: "Foo", payload: data("{}")) == nil)
+        #expect(HookEvent.parse(event: "PreToolUse", payload: data("{not json")) == nil)
+    }
+
+    @Test func parseHugeToolInputDoesNotCrash() {
+        let big = String(repeating: "x", count: 1_000_000)
+        let json = #"{"tool_name":"Bash","tool_input":{"command":"\#(big)"}}"#
+        let e = HookEvent.parse(event: "PreToolUse", payload: data(json))
+        #expect(e == .preToolUse(tool: "Bash", activity: "Bash · " + String(repeating: "x", count: 40) + "…"))
+    }
+
+    @Test func activityBashColapsaEspaciosYSaltos() {
+        let a = HookEvent.activity(tool: "Bash", input: ["command": "git status \\\n  &&\t ls\n\n  -la  "])
+        #expect(a == "Bash · git status \\ && ls -la")
+        let long = "echo " + String(repeating: "a\n", count: 30)
+        let b = HookEvent.activity(tool: "Bash", input: ["command": long])
+        #expect(b == "Bash · " + String(("echo " + Array(repeating: "a", count: 30).joined(separator: " ")).prefix(40)) + "…")
+        #expect(HookEvent.activity(tool: "Bash", input: ["command": " \n\t "]) == "Bash")
+    }
+
+    @Test func envelopeRoundTripAndKeys() throws {
+        let id = UUID()
+        let env = HookEnvelope(tallerSessionID: id, event: "Stop", payload: Data("{}".utf8))
+        let enc = try JSONEncoder().encode(env)
+        let obj = try #require(try JSONSerialization.jsonObject(with: enc) as? [String: Any])
+        #expect(Set(obj.keys) == ["taller_session", "event", "payload"])
+        #expect(obj["payload"] as? String == Data("{}".utf8).base64EncodedString())
+        let dec = try JSONDecoder().decode(HookEnvelope.self, from: enc)
+        #expect(dec.tallerSessionID == id)
+        #expect(dec.event == "Stop")
+        #expect(dec.payload == Data("{}".utf8))
+    }
+}

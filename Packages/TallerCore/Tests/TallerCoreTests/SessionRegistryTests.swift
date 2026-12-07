@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+@testable import TallerCore
+
+@Suite struct SessionRegistryTests {
+    @Test func addNormalizaBarraFinalYNoDuplica() {
+        var reg = SessionRegistry()
+        let a = reg.add(path: "/tmp/repo-a/")
+        let b = reg.add(path: "/tmp/repo-a")
+        #expect(a.isNew)
+        #expect(!b.isNew)
+        #expect(a.record.id == b.record.id)
+        #expect(reg.records.count == 1)
+        #expect(reg.records[0].path == "/tmp/repo-a")
+    }
+
+    @Test func addMantieLaRaiz() {
+        var reg = SessionRegistry()
+        #expect(reg.add(path: "/").record.path == "/")
+    }
+
+    @Test func addExpandeTilde() {
+        var reg = SessionRegistry()
+        let p = reg.add(path: "~/x").record.path
+        #expect(p == NSHomeDirectory() + "/x")
+    }
+
+    @Test func atajosSiguenElOrdenTrasMove() {
+        var reg = SessionRegistry()
+        let a = reg.add(path: "/tmp/a").record
+        let b = reg.add(path: "/tmp/b").record
+        let c = reg.add(path: "/tmp/c").record
+        #expect(reg.shortcutNumber(for: a.id) == 1)
+        reg.move(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        #expect(reg.records.map(\.id) == [c.id, a.id, b.id])
+        #expect(reg.shortcutNumber(for: c.id) == 1)
+        #expect(reg.shortcutNumber(for: b.id) == 3)
+    }
+
+    @Test func decimaSesionNoTieneAtajo() {
+        var reg = SessionRegistry()
+        var ids: [UUID] = []
+        for i in 0..<10 { ids.append(reg.add(path: "/tmp/r\(i)").record.id) }
+        #expect(reg.shortcutNumber(for: ids[8]) == 9)
+        #expect(reg.shortcutNumber(for: ids[9]) == nil)
+        #expect(reg.shortcutNumber(for: UUID()) == nil)
+    }
+
+    @Test func removeQuitaElRegistro() {
+        var reg = SessionRegistry()
+        let a = reg.add(path: "/tmp/a").record
+        reg.remove(id: a.id)
+        #expect(reg.records.isEmpty)
+    }
+
+    @Test func updateModificaYIgnoraIdDesconocido() {
+        var reg = SessionRegistry()
+        let a = reg.add(path: "/tmp/a").record
+        reg.update(id: a.id) { $0.claudeSessionID = "s1"; $0.claudeWasRunning = true }
+        #expect(reg.records[0].claudeSessionID == "s1")
+        #expect(reg.records[0].claudeWasRunning)
+        reg.update(id: UUID()) { $0.claudeSessionID = "zzz" }
+        #expect(reg.records[0].claudeSessionID == "s1")
+    }
+
+    @Test func guardarYCargarDevuelveLoMismo() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sub/sessions.json")
+        var reg = SessionRegistry()
+        reg.add(path: "/tmp/a")
+        let b = reg.add(path: "/tmp/b").record
+        reg.update(id: b.id) { $0.claudeSessionID = "abc"; $0.claudeWasRunning = true }
+        reg.isSplit = true
+        try reg.save(to: url)
+        let loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records == reg.records)
+        #expect(loaded.isSplit)
+    }
+
+    private func makeDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func cargarFicheroInexistenteDaRegistroVacioSinRenombrar() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        #expect(SessionRegistry.load(from: url).records.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
+    }
+
+    @Test func cargarFicheroCorruptoLoApartaYDaRegistroVacio() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        try Data("{no json".utf8).write(to: url)
+        let loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records.isEmpty)
+        #expect(!loaded.isSplit)
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(!names.contains("sessions.json"))
+        let corrupt = try #require(names.first { $0.hasPrefix("sessions.json.corrupt-") })
+        #expect(try Data(contentsOf: dir.appendingPathComponent(corrupt)) == Data("{no json".utf8))
+    }
+
+    @Test func cargarJSONAntiguoSinClavesOpcionales() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sessions.json")
+        let id = UUID()
+        try Data(#"{"records":[{"id":"\#(id.uuidString)","path":"/tmp/a"}]}"#.utf8).write(to: url)
+        let loaded = SessionRegistry.load(from: url)
+        #expect(loaded.records == [SessionRecord(id: id, path: "/tmp/a")])
+        #expect(!loaded.isSplit)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["sessions.json"])
+    }
+}

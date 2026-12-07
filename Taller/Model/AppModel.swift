@@ -1,0 +1,399 @@
+import AppKit
+import Foundation
+import Observation
+import os
+import TallerCore
+
+/// Estado global de la app: sesiones, selección, pantalla dividida y conexión con los hooks.
+@Observable @MainActor
+final class AppModel {
+    private(set) var sessions: [SessionModel] = []
+    /// Sesión del panel principal. Se cambia solo con `select(_:)`.
+    private(set) var selectedID: UUID?
+    private(set) var isSplit = false
+    private(set) var secondaryID: UUID?
+
+    /// Sesiones en "esperando tu respuesta", en el orden de la lista.
+    var attention: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.attention }
+    /// El resto de sesiones, en el orden de la lista.
+    var others: [SessionModel] { SessionLayout.partition(sessions) { $0.status }.others }
+
+    var selected: SessionModel? { selectedID.flatMap(session) }
+    var secondary: SessionModel? { isSplit ? secondaryID.flatMap(session) : nil }
+
+    func session(_ id: UUID) -> SessionModel? { sessions.first { $0.id == id } }
+
+    // MARK: Configuración
+
+    static let gitRefreshInterval: Duration = .seconds(10)
+
+    @ObservationIgnored private var registry: SessionRegistry
+    @ObservationIgnored private let supportURL: URL
+    private var sessionsURL: URL { supportURL.appendingPathComponent("sessions.json") }
+    private var settingsURL: URL { supportURL.appendingPathComponent("claude-settings.json") }
+    private var socketURL: URL { supportURL.appendingPathComponent("taller.sock") }
+    @ObservationIgnored private var hookServer: HookServer?
+    @ObservationIgnored private var loops: [Task<Void, Never>] = []
+    @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var optionAsMeta = TerminalSession.optionAsMetaEnabled
+
+    static let resumeKey = "resumeOnReopen"
+    @ObservationIgnored private let notifier = Notifier()
+
+    private static let log = Logger(subsystem: "local.taller.app", category: "AppModel")
+
+    init(supportURL: URL = AppModel.defaultSupportURL()) {
+        self.supportURL = supportURL
+        do {
+            try FileManager.default.createDirectory(at: supportURL, withIntermediateDirectories: true)
+        } catch {
+            Self.log.error("No se pudo crear Application Support: \(error.localizedDescription, privacy: .public)")
+        }
+
+        let hookPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/taller-hook").path
+        do {
+            try ClaudeSettings.writeSessionSettings(hookPath: hookPath, to: supportURL.appendingPathComponent("claude-settings.json"))
+        } catch {
+            Self.log.error("No se pudo escribir claude-settings.json: \(error.localizedDescription, privacy: .public)")
+        }
+
+        registry = SessionRegistry.load(from: supportURL.appendingPathComponent("sessions.json"))
+        let resume = UserDefaults.standard.object(forKey: AppModel.resumeKey) as? Bool ?? true
+        sessions = registry.records.map { SessionModel(record: $0, launchMode: resume ? .restore : .fresh) }
+        notifier.onOpenSession = { [weak self] id in self?.select(id) }
+
+        startHookServer()
+        startLoops()
+        observeSettings()
+
+        if let first = sessions.first {
+            select(first.id)
+        }
+        if registry.isSplit {
+            setSplit(true)
+        }
+    }
+
+    nonisolated static func defaultSupportURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("Taller", isDirectory: true)
+    }
+
+    // MARK: Acciones
+
+    /// Abre una sesión para la carpeta; si ya existe, solo la selecciona.
+    func openFolder(_ url: URL) {
+        let (record, isNew) = registry.add(path: url.path)
+        if isNew {
+            sessions.append(SessionModel(record: record, launchMode: .fresh))
+            save()
+        }
+        select(record.id)
+    }
+
+    func select(_ id: UUID) {
+        guard session(id) != nil else { return }
+        let previous = selectedID
+        selectedID = id
+        if isSplit {
+            secondaryID = SessionLayout.secondaryAfterSelecting(
+                id, previousSelected: previous, currentSecondary: secondaryID,
+                order: order, waiting: waitingIDs
+            )
+            if secondaryID == nil { setSplit(false) }
+        }
+        launchVisible()
+        refreshGit(id)
+    }
+
+    /// Abre o cierra la pantalla dividida. Al abrir, la secundaria es la primera sesión
+    /// en espera distinta de la seleccionada o, si no hay, la siguiente en orden.
+    func toggleSplit() {
+        setSplit(!isSplit)
+    }
+
+    /// `true` si cerrar la sesión requiere confirmación (está trabajando). La interfaz
+    /// muestra la alerta y, si el usuario acepta, llama a `close(_:)`.
+    func requestClose(_ id: UUID) -> Bool {
+        guard let s = session(id) else { return false }
+        return SessionLayout.closeNeedsConfirmation(s.status)
+    }
+
+    /// Termina la terminal, quita la sesión y persiste. No pide confirmación: ver `requestClose(_:)`.
+    func close(_ id: UUID) {
+        guard let s = session(id) else { return }
+        let previousOrder = order
+        s.terminal?.onProcessExit = nil
+        s.terminal?.onKeypress = nil
+        s.terminal?.terminate()
+        sessions.removeAll { $0.id == id }
+        registry.remove(id: id)
+
+        selectedID = SessionLayout.selectionAfterRemoving(id, from: previousOrder, selected: selectedID)
+        if isSplit {
+            if secondaryID == id || secondaryID == selectedID {
+                secondaryID = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs)
+            }
+            if secondaryID == nil { isSplit = false; registry.isSplit = false }
+        }
+        save()
+        launchVisible()
+        if let selectedID { refreshGit(selectedID) }
+    }
+
+    /// Reordena la lista (y con ella los atajos ⌘1…⌘9).
+    func move(fromOffsets: IndexSet, toOffset: Int) {
+        registry.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        sessions = registry.records.compactMap { byID[$0.id] }
+        save()
+    }
+
+    func shortcutNumber(for id: UUID) -> Int? { registry.shortcutNumber(for: id) }
+
+    /// Lanza la terminal de la sesión si aún no está lanzada. Si la carpeta ya no existe no
+    /// lanza nada ni toca el registro: marca `folderMissing` y la interfaz lo explica.
+    func launchIfNeeded(_ id: UUID) {
+        guard let s = session(id), s.terminal == nil,
+              let record = registry.records.first(where: { $0.id == id }) else { return }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: record.path, isDirectory: &isDirectory)
+        s.folderMissing = !(exists && isDirectory.boolValue)
+        guard !s.folderMissing else { return }
+        let command = LaunchCommand.make(record: record, mode: s.launchMode, settingsPath: settingsURL.path)
+        let terminal = TerminalSession(
+            record: record,
+            command: command,
+            extraEnv: ["TALLER_SOCKET": socketURL.path]
+        )
+        terminal.onKeypress = { [weak self, weak s] in
+            guard let s else { return }
+            self?.setStatus(s, s.status.keypress(now: Date()))
+        }
+        terminal.onProcessExit = { [weak self] in
+            self?.claudeExited(id)
+        }
+        s.terminal = terminal
+        // A propósito sin `setStatus`: es un reinicio por lanzamiento, no un evento, y no avisa.
+        s.status = SessionLayout.statusAfterLaunch(
+            launchesClaude: LaunchCommand.launchesClaude(record: record, mode: s.launchMode),
+            now: Date()
+        )
+        terminal.start()
+    }
+
+    /// Vuelve a abrir una sesión cuya shell ha terminado, en modo `.restore`. Crea una
+    /// `TerminalSession` nueva: el PTY anterior ya no existe.
+    func relaunch(_ id: UUID) {
+        guard let s = session(id), s.shellExited else { return }
+        if let old = s.terminal {
+            old.onProcessExit = nil
+            old.onKeypress = nil
+            old.terminate()
+        }
+        s.terminal = nil
+        s.shellExited = false
+        s.launchMode = .restore
+        // Al terminar la shell se marcó `claudeWasRunning = false`; para que `.restore`
+        // retome la conversación (`--resume <id>` o `--continue`) y no abra solo la shell.
+        setClaudeWasRunning(true, id: id)
+        launchIfNeeded(id)
+    }
+
+    /// Claude Code se ha cerrado pero la shell sigue viva: escribe en ella la orden que
+    /// retoma la conversación con `--settings`, para volver a tener estado en vivo.
+    func openClaude(_ id: UUID) {
+        guard let s = session(id), s.status == .claudeExited, !s.shellExited,
+              let terminal = s.terminal,
+              let record = registry.records.first(where: { $0.id == id }) else { return }
+        terminal.send(text: LaunchCommand.claudeOnly(record: record, settingsPath: settingsURL.path) + "\r")
+    }
+
+    /// Alguna sesión está trabajando o esperando respuesta.
+    var hasActiveSessions: Bool {
+        sessions.contains { s in
+            switch s.status {
+            case .working, .waiting: true
+            default: false
+            }
+        }
+    }
+
+    /// Al salir de la app: termina todas las terminales sin tocar `claudeWasRunning` (para
+    /// que la próxima apertura retome lo que estaba abierto) y guarda el registro.
+    ///
+    /// `HookServer.stop()` puede bloquear y no debe ir en el hilo principal; al salir no se
+    /// llama: el proceso termina igualmente y el siguiente arranque borra el socket viejo.
+    func prepareForTermination() {
+        loops.forEach { $0.cancel() }
+        loops = []
+        if let defaultsObserver {
+            NotificationCenter.default.removeObserver(defaultsObserver)
+            self.defaultsObserver = nil
+        }
+        for s in sessions {
+            guard let terminal = s.terminal else { continue }
+            terminal.onProcessExit = nil
+            terminal.onKeypress = nil
+            terminal.terminate()
+        }
+        save()
+    }
+
+    // MARK: Hooks
+
+    private func startHookServer() {
+        do {
+            let server = try HookServer(socketPath: socketURL.path)
+            hookServer = server
+            let stream = server.envelopes
+            loops.append(Task { [weak self] in
+                for await envelope in stream {
+                    guard let self else { return }
+                    self.handle(envelope)
+                }
+            })
+        } catch {
+            // Sin servidor la app sigue funcionando, sin estado en vivo.
+            Self.log.error("No se pudo arrancar HookServer: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func handle(_ envelope: HookEnvelope) {
+        // Siempre por TALLER_SESSION_ID, nunca por el session_id de Claude Code.
+        guard let s = session(envelope.tallerSessionID),
+              let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
+        let id = s.id
+        setStatus(s, s.status.reduce(event, now: Date()))
+
+        switch event {
+        case .sessionStart(let claudeSessionID):
+            registry.update(id: id) { record in
+                if let claudeSessionID { record.claudeSessionID = claudeSessionID }
+                record.claudeWasRunning = true
+            }
+            save()
+        case .processExited:
+            setClaudeWasRunning(false, id: id)
+        case .postToolUse, .stop:
+            refreshGit(id)
+        default:
+            break
+        }
+    }
+
+    /// La shell de la terminal ha terminado.
+    private func claudeExited(_ id: UUID) {
+        guard let s = session(id) else { return }
+        s.shellExited = true
+        setStatus(s, s.status.reduce(.processExited, now: Date()))
+        setClaudeWasRunning(false, id: id)
+    }
+
+    private func setClaudeWasRunning(_ value: Bool, id: UUID) {
+        guard registry.records.first(where: { $0.id == id })?.claudeWasRunning != value else { return }
+        registry.update(id: id) { $0.claudeWasRunning = value }
+        save()
+    }
+
+    /// Único punto donde cambia el estado por eventos: compara antes y después para avisar.
+    private func setStatus(_ s: SessionModel, _ new: SessionStatus) {
+        let old = s.status
+        guard old != new else { return }
+        s.status = new
+        notifier.notifyIfNeeded(
+            session: s, old: old, new: new,
+            appIsActive: NSApp.isActive,
+            isVisible: visibleIDs.contains(s.id)
+        )
+    }
+
+    // MARK: Temporizadores
+
+    private func startLoops() {
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: AppModel.gitRefreshInterval)
+                guard let self else { return }
+                self.visibleIDs.forEach { self.refreshGit($0) }
+            }
+        })
+    }
+
+    // MARK: Ajustes
+
+    /// Aplica "Usar ⌥ como Meta" a todas las terminales vivas en cuanto cambia.
+    private func observeSettings() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyOptionAsMeta() }
+        }
+    }
+
+    private func applyOptionAsMeta() {
+        let on = TerminalSession.optionAsMetaEnabled
+        guard on != optionAsMeta else { return }
+        optionAsMeta = on
+        sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
+    }
+
+    // MARK: Git
+
+    private func refreshGit(_ id: UUID) {
+        guard let s = session(id), !s.gitRefreshInFlight else { return }
+        s.gitRefreshInFlight = true
+        let url = URL(fileURLWithPath: s.record.path)
+        Task { [weak s] in
+            let result = await GitInspector.check(at: url)
+            let project = await Task.detached(priority: .utility) { XcodeProject.find(in: url) }.value
+            guard let s else { return }
+            s.gitRefreshInFlight = false
+            // Un tiempo excedido conserva lo último; solo "no es repo" lo borra.
+            let info = result.applied(to: s.git)
+            if s.git != info { s.git = info }
+            if s.xcodeProject != project { s.xcodeProject = project }
+        }
+    }
+
+    // MARK: Utilidades
+
+    private var order: [UUID] { sessions.map(\.id) }
+
+    private var waitingIDs: Set<UUID> { Set(attention.map(\.id)) }
+
+    /// Sesiones visibles: la seleccionada y, en pantalla dividida, la secundaria.
+    private var visibleIDs: [UUID] {
+        [selectedID, isSplit ? secondaryID : nil].compactMap { $0 }
+    }
+
+    private func launchVisible() {
+        visibleIDs.forEach(launchIfNeeded)
+    }
+
+    private func setSplit(_ on: Bool) {
+        if on, let candidate = SessionLayout.secondary(order: order, selected: selectedID, waiting: waitingIDs) {
+            secondaryID = candidate
+            isSplit = true
+            launchVisible()
+            refreshGit(candidate)
+        } else {
+            // Apagar, o no hay otra sesión para el panel secundario.
+            isSplit = false
+            secondaryID = nil
+        }
+        if registry.isSplit != isSplit {
+            registry.isSplit = isSplit
+            save()
+        }
+    }
+
+    private func save() {
+        do {
+            try registry.save(to: sessionsURL)
+        } catch {
+            Self.log.error("No se pudo guardar sessions.json: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
