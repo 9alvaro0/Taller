@@ -57,6 +57,16 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] La barra superior muestra el % de contexto: amarillo desde el 50 %, naranja desde el 70 %, rojo desde el 85 %.
 - [ ] Desde el 70 % también sale en la fila de la barra lateral.
 - [ ] La ayuda del % da el desglose de entrada, salida y caché.
+- [ ] Desde el 70 % el chip de la barra superior abre un menú con *Compactar*; al elegirlo se escribe `/compact` en Claude Code.
+- [ ] Desde el 85 % el menú añade *Guardar un handoff* (si existe la skill) y *Empezar conversación nueva*, que pide confirmación antes de enviar `/clear`.
+- [ ] Con Claude Code cerrado el chip no es un menú.
+
+## Tema de la sesión y uso del día
+
+- [ ] Al enviar un prompt, la fila muestra debajo del nombre ese prompt; cuando Claude Code pone título a la conversación, sale el título.
+- [ ] La ayuda de la fila muestra el título y el último prompt completos.
+- [ ] Tras `/clear` el tema desaparece hasta el siguiente prompt.
+- [ ] El pie muestra `Hoy N` y su ayuda el desglose y los proyectos; sube al terminar cada respuesta.
 
 ## Spotify
 
