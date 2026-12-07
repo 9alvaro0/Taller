@@ -41,6 +41,7 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 | ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
 | ⌘D | Dividir pantalla (⌘[ ⌘] o ⌘⌥← ⌘⌥→ cambian de panel) |
 | ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
+| ⌘⇧D | Mostrar u ocultar el panel de cambios de la sesión con foco |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
@@ -68,6 +69,11 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
+- **Panel de cambios (⌘⇧D, o clic en `+N −M · K ficheros`)**: a la derecha, los ficheros sin
+  commitear de la sesión con foco respecto a `HEAD` y el diff del elegido. Sigue al foco y se
+  actualiza cuando cambia el estado de git de la sesión (↻ para forzarlo). Solo para mirar: no
+  hace stage, commit ni descarta. Doble clic abre el fichero; clic derecho › Mostrar en Finder.
+  Los renombres salen como borrado + nuevo; diffs de más de 3 000 líneas o 512 KB se cortan.
 - **Shell auxiliar (⌘J)**: una shell normal en la carpeta de la sesión, debajo de Claude Code,
   para tests o git. Ocultarla no la cierra; se cierra con la sesión o con `exit`. Un clic elige
   qué terminal tiene el teclado.

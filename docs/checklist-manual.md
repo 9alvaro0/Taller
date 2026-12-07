@@ -52,6 +52,16 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Editar un fichero hace aparecer `●` junto a la rama.
 - [ ] Un commit sin subir muestra `↑1`.
 
+## Panel de cambios
+
+- [ ] ⌘⇧D (o clic en `+N −M · K ficheros`) abre el panel a la derecha; la terminal se estrecha y sigue teniendo el teclado.
+- [ ] La lista muestra M / A / D / ? con sus `+/−`; un clic enseña el diff, con añadidas en verde y quitadas en rojo.
+- [ ] Cuando Claude edita un fichero, el panel se actualiza solo (o con ↻).
+- [ ] Al cambiar de sesión (⌘1…⌘9 o de panel en pantalla dividida) el panel pasa a la nueva.
+- [ ] Doble clic abre el fichero; clic derecho › Mostrar en Finder lo señala.
+- [ ] Una carpeta que no es repo dice "La carpeta no es un repositorio git"; sin cambios, "Sin cambios respecto a HEAD".
+- [ ] Un fichero binario dice "Fichero binario"; uno enorme se corta con aviso.
+
 ## Contexto y tokens
 
 - [ ] La barra superior muestra el % de contexto: amarillo desde el 50 %, naranja desde el 70 %, rojo desde el 85 %.
