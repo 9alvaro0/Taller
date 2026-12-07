@@ -13,6 +13,13 @@ extension AppModel {
                 self.visibleIDs.forEach { self.refreshGit($0) }
             }
         })
+        loops.append(Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.dailyUsage.refresh()
+                try? await Task.sleep(for: DailyUsageModel.refreshInterval)
+            }
+        })
     }
 
     // MARK: Git
@@ -74,6 +81,8 @@ extension AppModel {
                 let context = usage == nil ? nil : updated.last?.context
                 if s.contextTokens != context { s.contextTokens = context }
                 if s.compactWindow != window { s.compactWindow = window }
+                if s.conversationTitle != updated.title { s.conversationTitle = updated.title }
+                if s.lastPrompt != updated.lastPrompt { s.lastPrompt = updated.lastPrompt }
             }
             if s.usageRefreshPending {
                 s.usageRefreshPending = false

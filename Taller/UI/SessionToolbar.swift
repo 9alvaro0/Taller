@@ -8,6 +8,15 @@ struct SessionToolbar: View {
     let sessionCount: Int
     let actions: AppActions
 
+    /// Sesión en la que hay un `/clear` pendiente de confirmar (el diálogo la recuerda aunque
+    /// entretanto cambie la sesión con foco).
+    @State private var clearTarget: ClearTarget?
+
+    private struct ClearTarget: Identifiable {
+        let id: UUID
+        let name: String
+    }
+
     var body: some View {
         HStack(spacing: 16) {
             HStack(spacing: 14) {
@@ -29,7 +38,7 @@ struct SessionToolbar: View {
                 }
                 StatusPill(status: session.status)
                 if let usage = session.tokenUsage {
-                    tokensChip(usage, gauge: session.contextGauge)
+                    contextControl(usage, gauge: session.contextGauge)
                 }
             }
             .layoutPriority(1)
@@ -72,6 +81,53 @@ struct SessionToolbar: View {
         .help(worktree ? "Worktree en la rama \(branch)" : "Rama \(branch)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(worktree ? "Worktree, rama \(branch)" : "Rama \(branch)")
+    }
+
+    /// El chip de contexto; desde el 70 % es un menú con lo que conviene hacer (`ContextActions`).
+    /// Solo con Claude Code abierto: las órdenes se escriben en su terminal.
+    @ViewBuilder
+    private func contextControl(_ usage: TokenUsage, gauge: ContextGauge?) -> some View {
+        let level = gauge?.level ?? .normal
+        // La skill de handoff solo importa desde el 85 %: no se mira el disco en cada repintado.
+        let options = ContextActions.actions(
+            level: level, handoffAvailable: level >= .critical && ContextActions.handoffAvailable())
+        let id = session.id
+        Group {
+            if options.isEmpty || session.terminal == nil || session.shellExited || session.status == .claudeExited {
+                tokensChip(usage, gauge: gauge)
+            } else {
+                let ready = actions.canSendCommand(to: session)
+                Menu {
+                    Section(ready ? "Contexto al \(gauge?.percent ?? 0) %" : "Disponible cuando Claude termine") {
+                        ForEach(options, id: \.command) { option in
+                            Button("\(option.title) (\(option.command))") {
+                                if option.needsConfirmation {
+                                    clearTarget = ClearTarget(id: id, name: session.displayName)
+                                } else {
+                                    actions.sendCommand(option.command, to: id)
+                                }
+                            }
+                            .disabled(!ready)
+                        }
+                    }
+                } label: {
+                    tokensChip(usage, gauge: gauge)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .confirmationDialog("¿Empezar una conversación nueva en \(clearTarget?.name ?? "")?",
+                            isPresented: Binding(get: { clearTarget != nil }, set: { if !$0 { clearTarget = nil } }),
+                            presenting: clearTarget) { target in
+            Button("Empezar de cero (/clear)", role: .destructive) {
+                actions.sendCommand("/clear", to: target.id)
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
+            Text("Claude Code olvidará la conversación actual. Si quieres conservar el estado, guarda antes un handoff.")
+        }
     }
 
     /// Contexto ocupado en % (color según 50 / 70 / 85 %). La ayuda da el desglose de tokens.

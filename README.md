@@ -56,6 +56,15 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
   70 % también sale en la fila de la barra lateral. La ayuda da el desglose de tokens (entrada,
   salida, caché). Se lee del transcript local de Claude Code, solo lectura. La ventana (200k o 1M)
   se elige en Ajustes; si una conversación pasa de 200k se cuenta sobre 1M.
+  Desde el 70 % ese chip es un menú: *Compactar* (`/compact`) y, desde el 85 %, *Guardar un
+  handoff* (`/handoff`, si tienes esa skill u orden en `~/.claude`) y *Empezar conversación nueva*
+  (`/clear`, pide confirmación).
+- **Tema de la sesión**: debajo del nombre, el título que Claude Code le pone a la conversación
+  o, si aún no tiene, tu último prompt. La ayuda de la fila muestra los dos completos.
+- **Uso del día**: en el pie de la barra lateral, `Hoy 3,4 M` son los tokens nuevos (entrada,
+  salida y caché escrita) de Claude Code desde las 00:00, también lo lanzado fuera de Taller y los
+  subagentes. La ayuda da el desglose y los proyectos con más uso. Se lee de `~/.claude/projects`,
+  solo lectura.
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).

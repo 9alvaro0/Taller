@@ -38,6 +38,8 @@ extension AppModel {
             s.usageReader = TranscriptUsageReader(path: path)
             s.tokenUsage = nil
             s.contextTokens = nil
+            s.conversationTitle = nil
+            s.lastPrompt = nil
         }
 
         switch event {
@@ -48,6 +50,9 @@ extension AppModel {
             }
             save()
             refreshUsage(id)
+        case .userPromptSubmit:
+            // El tema de la sesión (último prompt) se ve sin esperar al final de la respuesta.
+            refreshUsage(id)
         case .processExited:
             setClaudeWasRunning(false, id: id)
         case .postToolUse:
@@ -55,6 +60,7 @@ extension AppModel {
         case .stop:
             refreshGit(id)
             refreshUsage(id)
+            dailyUsage.refresh()
         default:
             break
         }

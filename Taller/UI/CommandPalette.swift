@@ -38,7 +38,9 @@ struct CommandPalette: View {
     private var promptEntries: [Entry] {
         guard let s = actions.focused, actions.canSendPrompt(to: s) else { return [] }
         let user = QuickPrompts.parse(UserDefaults.standard.string(forKey: QuickPrompts.key) ?? "")
-        let all: [Entry] = QuickPrompts.builtIn.map { Entry.prompt(text: $0.command, title: $0.title) }
+        // Las órdenes de Claude Code (/compact, /clear…) solo con Claude Code parado.
+        let commands = actions.canSendCommand(to: s) ? QuickPrompts.builtIn : []
+        let all: [Entry] = commands.map { Entry.prompt(text: $0.command, title: $0.title) }
             + user.map { Entry.prompt(text: $0, title: nil) }
         return all.filter { entry in
             guard case .prompt(let text, let title) = entry else { return false }

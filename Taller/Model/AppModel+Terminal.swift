@@ -48,12 +48,22 @@ extension AppModel {
         setAuxFocused(false, id: id)
     }
 
+    /// Como `sendPrompt`, pero para órdenes que cambian la conversación: se comprueba de nuevo
+    /// al enviar (si Claude volvió a trabajar o pide permiso desde que se abrió el menú, no se envía).
+    func sendCommand(_ command: String, to id: UUID) {
+        guard let s = session(id), canSendCommand(to: s) else { return }
+        sendPrompt(command, to: id)
+    }
+
+    /// Claude Code abierto y sin un permiso o pregunta a la vista (ver `QuickPrompts.acceptsPrompts`).
     func canSendPrompt(to s: SessionModel) -> Bool {
         guard s.terminal != nil, !s.shellExited, !s.folderMissing else { return false }
-        switch s.status {
-        case .notStarted, .claudeExited: return false
-        default: return true
-        }
+        return QuickPrompts.acceptsPrompts(s.status)
+    }
+
+    /// Órdenes que cambian la conversación (/compact, /clear…): solo con Claude Code parado.
+    func canSendCommand(to s: SessionModel) -> Bool {
+        canSendPrompt(to: s) && QuickPrompts.acceptsCommands(s.status)
     }
 
     // MARK: Tamaño de letra

@@ -38,6 +38,12 @@ final class SessionModel: Identifiable {
     /// Ventana de auto-compactado de Claude Code para el modelo de la conversación (de
     /// `~/.claude/settings.json`); `nil` si no hay: se usa la de Ajustes.
     var compactWindow: Int?
+    /// Título de la conversación que pone Claude Code (del transcript).
+    var conversationTitle: String?
+    /// Último prompt del usuario en la conversación (del transcript).
+    var lastPrompt: String?
+    /// De qué va la sesión, en una línea: el título o, si no hay, el último prompt.
+    var topic: String? { SessionText.topic(title: conversationTitle, lastPrompt: lastPrompt) }
 
     /// Clave de UserDefaults de la ventana de contexto (200k o 1M).
     static let contextWindowKey = "contextWindow"

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TallerCore
 
@@ -18,5 +19,21 @@ struct QuickPromptsTests {
     func keystrokes() {
         #expect(QuickPrompts.keystrokes(for: "/compact") == "\u{15}/compact\r")
         #expect(QuickPrompts.keystrokes(for: "a\u{3}b") == "\u{15}ab\r")
+    }
+
+    /// Con un permiso o una pregunta a la vista, el ↵ final confirmaría la opción resaltada.
+    @Test
+    func cuandoSePuedeEscribir() {
+        let now = Date()
+        #expect(QuickPrompts.acceptsPrompts(.idle(since: now)))
+        #expect(QuickPrompts.acceptsPrompts(.working(since: now, activity: "Pensando")))
+        #expect(!QuickPrompts.acceptsPrompts(.waiting(message: "Permiso para Bash")))
+        #expect(!QuickPrompts.acceptsPrompts(.notStarted))
+        #expect(!QuickPrompts.acceptsPrompts(.claudeExited))
+
+        // Las órdenes de contexto, solo con Claude Code parado.
+        #expect(QuickPrompts.acceptsCommands(.idle(since: now)))
+        #expect(!QuickPrompts.acceptsCommands(.working(since: now, activity: "Pensando")))
+        #expect(!QuickPrompts.acceptsCommands(.waiting(message: "")))
     }
 }
