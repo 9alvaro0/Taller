@@ -250,11 +250,11 @@ import Testing
     @Test func bucleConSocketInvalidoTerminaConFallo() throws {
         let wake = try makePipe()
         defer { close(wake.read); close(wake.write) }
-        // Un descriptor cerrado: poll devuelve POLLNVAL.
-        let dead = try makePipe()
-        close(dead.read); close(dead.write)
+        // Un descriptor que no está abierto (y que nadie cierra): poll devuelve POLLNVAL.
+        let unopened: Int32 = 9_999
+        try #require(fcntl(unopened, F_GETFD) == -1)
         let (_, cont) = AsyncStream<HookEnvelope>.makeStream()
-        let exit = HookServer.acceptLoop(listenFD: dead.read, wakeFD: wake.read, continuation: cont)
+        let exit = HookServer.acceptLoop(listenFD: unopened, wakeFD: wake.read, continuation: cont)
         guard case .failed(let reason) = exit else {
             Issue.record("Se esperaba .failed y llegó \(exit)")
             return
@@ -276,12 +276,14 @@ import Testing
     @Test func falloDelBucleAvisaYTerminaElStream() async throws {
         let wake = try makePipe()
         defer { close(wake.write) }
+        // Extremo de escritura de un pipe cuyo lector se cerró: `accept` falla con ENOTSOCK y el
+        // bucle termina con .failed (la rama POLLERR/POLLHUP/POLLNVAL la cubre bucleConSocketInvalido).
+        // El bucle es dueño de `dead.write` (lo cierra); el test no lo cierra.
         let dead = try makePipe()
-        close(dead.read); close(dead.write)
+        close(dead.read)
         let (stream, cont) = AsyncStream<HookEnvelope>.makeStream()
         let failures = OSAllocatedUnfairLock<[String]>(initialState: [])
-        // `runLoop` cierra los dos fds de lectura al terminar.
-        let exit = HookServer.runLoop(listenFD: dead.read, wakeFD: wake.read, continuation: cont) { reason in
+        let exit = HookServer.runLoop(listenFD: dead.write, wakeFD: wake.read, continuation: cont) { reason in
             failures.withLock { $0.append(reason) }
         }
         #expect(exit != .stopped)
@@ -297,6 +299,25 @@ import Testing
         let server = try HookServer(socketPath: dir + "/s.sock")
         defer { server.stop() }
         #expect(fcntl(server.wakeWriteFD, F_GETNOSIGPIPE) == 1)
+    }
+
+    private func isClosed(_ fd: Int32) -> Bool {
+        fcntl(fd, F_GETFD) == -1 && errno == EBADF
+    }
+
+    /// Determinista: comprueba solo los fds de cada servidor, no el recuento global del proceso
+    /// (otros tests abren y cierran fds en paralelo).
+    @Test func pararServidoresCierraTodosSusDescriptores() throws {
+        let dir = try shortTempDir()
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        for i in 0..<8 {
+            let server = try HookServer(socketPath: dir + "/s\(i).sock")
+            let fds = server.loopOwnedFDs + [server.wakeWriteFD]
+            #expect(fds.allSatisfy { !isClosed($0) })
+            server.stop()
+            server.stop()  // Un segundo stop no cierra nada más.
+            #expect(fds.allSatisfy { isClosed($0) })
+        }
     }
 
     @Test func stopNormalNoAvisaDeFallo() async throws {
