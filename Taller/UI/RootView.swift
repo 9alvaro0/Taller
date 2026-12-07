@@ -21,6 +21,12 @@ final class WindowState {
     /// Consulta directa a la ventana: con ella cerrada (o liberada) es `false`.
     var mainWindowIsVisible: Bool { mainWindow?.isVisible == true }
 
+    /// `window` es la ventana principal de Taller.
+    func isMainWindow(_ window: NSWindow?) -> Bool {
+        guard let window, let mainWindow else { return false }
+        return window === mainWindow
+    }
+
     /// Lo llama `MainWindowAccessor` cuando la vista raíz entra en su ventana.
     func attach(_ window: NSWindow) {
         if window !== mainWindow {
@@ -167,14 +173,27 @@ struct AppActions {
     }
 
     /// ⌘W: cierra la sesión con foco; si está trabajando, pide confirmación.
+    /// Solo si la ventana clave es la principal y está visible; con otra ventana delante
+    /// (Ajustes, por ejemplo) hace el cierre normal de esa ventana.
     func closeFocused() {
-        guard windowIsVisible else { return }
-        if window.paletteOpen {
-            window.paletteOpen = false
-            return
+        let key = NSApp.keyWindow
+        switch SessionLayout.closeCommand(
+            mainVisible: windowIsVisible,
+            keyIsMain: window.isMainWindow(key),
+            hasKeyWindow: key != nil
+        ) {
+        case .closeSession:
+            if window.paletteOpen {
+                window.paletteOpen = false
+                return
+            }
+            guard let id = focusedID else { return }
+            requestClose(id)
+        case .closeKeyWindow:
+            key?.performClose(nil)
+        case .nothing:
+            break
         }
-        guard let id = focusedID else { return }
-        requestClose(id)
     }
 
     /// Nunca cierra nada con la ventana cerrada.

@@ -44,10 +44,11 @@ private struct TallerCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Nueva sesión…", action: actions.newSession)
                 .keyboardShortcut("n")
-            // Con la ventana cerrada no se cierra nada que el usuario no ve.
+            // Cierra la sesión solo con la ventana principal delante; con otra ventana clave
+            // (Ajustes) la cierra a ella. Con la principal oculta nunca cierra una sesión.
+            // Siempre habilitado para que ⌘W siga cerrando Ajustes con la principal cerrada.
             Button("Cerrar sesión", action: actions.closeFocused)
                 .keyboardShortcut("w")
-                .disabled(!actions.window.isVisible)
         }
 
         CommandMenu("Sesión") {

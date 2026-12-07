@@ -134,6 +134,25 @@ import Testing
         #expect(SessionLayout.moveOffsets(moving: ids[1], onto: UUID(), order: ids) == nil)
     }
 
+    // MARK: closeCommand (⌘W)
+
+    @Test func cmdWCierraSesionSoloSiLaVentanaPrincipalEsLaClave() {
+        #expect(SessionLayout.closeCommand(mainVisible: true, keyIsMain: true, hasKeyWindow: true) == .closeSession)
+    }
+
+    @Test func cmdWCierraOtraVentanaClave() {
+        // Ajustes delante con la principal visible o cerrada.
+        #expect(SessionLayout.closeCommand(mainVisible: true, keyIsMain: false, hasKeyWindow: true) == .closeKeyWindow)
+        #expect(SessionLayout.closeCommand(mainVisible: false, keyIsMain: false, hasKeyWindow: true) == .closeKeyWindow)
+    }
+
+    @Test func cmdWNoHaceNadaSinVentanaOConLaPrincipalOculta() {
+        #expect(SessionLayout.closeCommand(mainVisible: false, keyIsMain: false, hasKeyWindow: false) == .nothing)
+        #expect(SessionLayout.closeCommand(mainVisible: true, keyIsMain: false, hasKeyWindow: false) == .nothing)
+        // Clave pero no visible (minimizada o cerrando): nunca se cierra una sesión.
+        #expect(SessionLayout.closeCommand(mainVisible: false, keyIsMain: true, hasKeyWindow: true) == .nothing)
+    }
+
     // MARK: statusAfterLaunch / launchesClaude
 
     @Test func estadoTrasLanzar() {
