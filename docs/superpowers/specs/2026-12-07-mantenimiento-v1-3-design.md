@@ -37,11 +37,10 @@ se instala en `/Applications`, así que no se usa a diario y los fallos tardan e
 - **Servicios separados** (`GitMonitor`, `UsageMonitor`, `HookCoordinator`…) que `AppModel` posee
   y a los que delega. Mejor separación y más testeable, pero cambia flujos (quién escribe en
   `SessionModel`, orden de actualizaciones) y es donde se cuelan regresiones.
-- **Elegido: mixto.** Extensiones por tema como base; y solo donde una pieza tiene estado propio
-  que no es de `AppModel` (los lectores de transcript por sesión, los temporizadores de git) se
-  saca a un tipo pequeño `@MainActor` que `AppModel` posee. El resto de la app sigue hablando solo
-  con `AppModel`. Motivo: deja sitio a las funciones del bloque 2 (que leerán más del transcript)
-  sin el riesgo de rediseñar todo.
+- **Elegido: extensiones por tema.** Al leer el código, el estado propio de git y del transcript
+  (lectores, banderas de "en curso") ya vive en `SessionModel`, no en `AppModel`, así que no hay
+  nada que justifique tipos nuevos todavía. Si el bloque 2 añade estado propio (p. ej. el uso del
+  día), ese será el momento de sacarlo a un tipo `@MainActor` que `AppModel` posea.
 
 ## Decisiones
 
