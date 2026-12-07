@@ -13,7 +13,6 @@ struct CommandPalette: View {
     @FocusState private var fieldFocused: Bool
 
     private static let newSessionTitle = "Nueva sesión en otro repo…"
-    private static let splitTitle = "Dividir pantalla"
 
     private enum Entry: Identifiable {
         case session(SessionModel)
@@ -42,7 +41,8 @@ struct CommandPalette: View {
     private var actionEntries: [Entry] {
         var result: [Entry] = []
         if PaletteSearch.matches(query, fields: [Self.newSessionTitle]) { result.append(.newSession) }
-        if model.sessions.count > 1, PaletteSearch.matches(query, fields: [Self.splitTitle]) { result.append(.split) }
+        // Sin acción de dividir con una sola sesión; ya dividida, "Quitar pantalla dividida".
+        if let title = model.splitActionTitle, PaletteSearch.matches(query, fields: [title]) { result.append(.split) }
         return result
     }
 
@@ -201,7 +201,7 @@ struct CommandPalette: View {
         case .newSession:
             actionRow(Self.newSessionTitle, shortcut: "⌘N")
         case .split:
-            actionRow(Self.splitTitle, shortcut: "⌘D")
+            actionRow(model.splitActionTitle ?? "", shortcut: "⌘D")
         }
     }
 

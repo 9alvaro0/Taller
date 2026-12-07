@@ -51,8 +51,9 @@ private struct TallerCommands: Commands {
         CommandMenu("Sesión") {
             Button("Ir a sesión…", action: actions.togglePalette)
                 .keyboardShortcut("k")
-            Button("Dividir pantalla", action: actions.toggleSplit)
+            Button(model.splitActionTitle ?? "Dividir pantalla", action: actions.toggleSplit)
                 .keyboardShortcut("d")
+                .disabled(model.splitActionTitle == nil)
             Divider()
             Button("Panel izquierdo") { actions.focus(.primary) }
                 .keyboardShortcut("[")

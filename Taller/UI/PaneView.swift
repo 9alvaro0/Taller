@@ -22,6 +22,11 @@ struct PaneArea: View {
                 if model.sessions.isEmpty {
                     emptyState.frame(width: proxy.size.width, height: proxy.size.height)
                 } else {
+                    // Debajo de las terminales: un clic en el margen da el foco al panel.
+                    ForEach(panes(layout)) { pane in
+                        paneHitArea(pane)
+                    }
+
                     ForEach(panes(layout)) { pane in
                         paneChrome(pane)
                     }
@@ -137,6 +142,18 @@ struct PaneArea: View {
 
     // MARK: Cabeceras y estados del panel
 
+    /// Todo el panel, por detrás de la terminal (que tiene su propio clic). Recoge los clics
+    /// en el margen de alrededor de la terminal y en zonas vacías.
+    private func paneHitArea(_ pane: Pane) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { actions.focus(pane.id) }
+            .frame(width: pane.frame.width, height: pane.frame.height)
+            .position(x: pane.frame.midX, y: pane.frame.midY)
+            .zIndex(0.5)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder
     private func paneChrome(_ pane: Pane) -> some View {
         ZStack(alignment: .topLeading) {
@@ -177,6 +194,8 @@ struct PaneArea: View {
                 model.relaunch(s.id)
             }
             .frame(width: pane.content.width, height: Self.reopenBarHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { actions.focus(pane.id) }
             .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
             .zIndex(3)
         } else if Self.canOpenClaude(s) {
@@ -185,6 +204,8 @@ struct PaneArea: View {
                 model.openClaude(s.id)
             }
             .frame(width: pane.content.width, height: Self.reopenBarHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { actions.focus(pane.id) }
             .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
             .zIndex(3)
         }

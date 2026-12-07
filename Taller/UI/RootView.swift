@@ -60,8 +60,10 @@ struct AppActions {
         window.focusedPane = .primary
     }
 
+    /// ⌘D. Con una sola sesión no hace nada (no hay con qué dividir).
     func toggleSplit() {
         window.paletteOpen = false
+        guard model.splitActionTitle != nil else { return }
         model.toggleSplit()
         if !model.isSplit { window.focusedPane = .primary }
     }
@@ -113,6 +115,7 @@ struct AppActions {
 struct RootView: View {
     let model: AppModel
     let window: WindowState
+    @Environment(\.openWindow) private var openWindow
 
     private var actions: AppActions { AppActions(model: model, window: window) }
 
@@ -126,7 +129,8 @@ struct RootView: View {
 
             VStack(spacing: 0) {
                 if let focused = actions.focused {
-                    SessionToolbar(session: focused, isSplit: model.isSplit, actions: actions)
+                    SessionToolbar(session: focused, isSplit: model.isSplit,
+                                   sessionCount: model.sessions.count, actions: actions)
                 } else {
                     Color.clear.frame(height: Theme.toolbarHeight)
                 }
@@ -144,6 +148,10 @@ struct RootView: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(.dark)
+        .onAppear {
+            let open = openWindow
+            AppDelegate.openMainWindow = { open(id: "main") }
+        }
         .onChange(of: model.isSplit) { _, isSplit in
             if !isSplit { window.focusedPane = .primary }
         }

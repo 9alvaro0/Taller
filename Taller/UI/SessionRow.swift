@@ -6,6 +6,10 @@ struct SessionRow: View {
     let session: SessionModel
     let shortcut: Int?
     let isSelected: Bool
+    /// Está en el panel derecho de la pantalla dividida.
+    var isSecondary = false
+    /// Se está arrastrando otra fila encima.
+    var isDropTarget = false
     let actions: AppActions
 
     var body: some View {
@@ -60,10 +64,10 @@ struct SessionRow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isSelected ? Theme.selectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        .background(rowBackground, in: RoundedRectangle(cornerRadius: 10))
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(isSelected ? Theme.selectedRowBorder : Color.clear)
+                .strokeBorder(isDropTarget ? Theme.accent : rowBorder, lineWidth: isDropTarget ? 1.5 : 1)
         )
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .ignore)
@@ -71,11 +75,23 @@ struct SessionRow: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
+    /// Seleccionada: fondo y borde completos. Panel derecho: los mismos a media opacidad.
+    private var rowBackground: Color {
+        if isSelected { return Theme.selectedRow }
+        return isSecondary ? Theme.selectedRow.opacity(0.5) : .clear
+    }
+
+    private var rowBorder: Color {
+        if isSelected { return Theme.selectedRowBorder }
+        return isSecondary ? Theme.selectedRowBorder.opacity(0.5) : .clear
+    }
+
     private func accessibilityText(activity: String) -> String {
         var parts = [session.displayName]
         if let branch = session.git?.branch { parts.append("rama \(branch)") }
         parts.append(activity)
         if let shortcut { parts.append("Comando \(shortcut)") }
+        if isSecondary { parts.append("panel derecho") }
         return parts.joined(separator: ", ")
     }
 }
