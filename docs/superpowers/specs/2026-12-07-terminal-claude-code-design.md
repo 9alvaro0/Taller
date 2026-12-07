@@ -33,7 +33,7 @@ No necesita las funciones propias de Warp (IA integrada, bloques de comandos, au
 - Más de dos paneles a la vez.
 
 **Anti-objetivos (fracaso aunque funcione)**
-- Cualquier tráfico de red propio de la app: sin cuentas, sin telemetría, sin analítica, sin comprobación de actualizaciones, sin crash reporting remoto. La única red es la que haga el propio Claude Code.
+- Cualquier tráfico de red propio de la app: sin cuentas, sin telemetría, sin analítica, sin comprobación de actualizaciones, sin crash reporting remoto. La única red es la que haga el propio Claude Code. **Excepción aprobada (2026-12-07):** la portada del reproductor de Spotify, solo desde `*.scdn.co` (ver 6.9).
 - Modificar en silencio la configuración global del usuario (`~/.claude/settings.json`, `.zshrc`, etc.).
 - Que Claude Code funcione **peor** que en la Terminal de macOS: retraso al teclear, interfaz mal dibujada, pegar roto, ⇧↵ que no hace salto de línea, colores incorrectos.
 
@@ -159,7 +159,7 @@ Cuando una sesión pasa a *esperando* o *listo* y la app no está en primer plan
 
 ### 6.9 Privacidad
 
-Sin código de red en la app. El socket Unix tiene permisos 0600 y vive en el contenedor de Application Support del usuario. `taller-hook` solo habla con ese socket.
+Sin código de red en la app, salvo una excepción aprobada por el usuario: el reproductor de Spotify descarga la portada del disco desde `i.scdn.co` o `*.scdn.co` (lista blanca), sin cookies ni caché en disco (`Taller/Spotify/ArtworkLoader.swift`; diseño en `2026-12-07-reproductor-spotify-design.md`). El socket Unix tiene permisos 0600 y vive en el contenedor de Application Support del usuario. `taller-hook` solo habla con ese socket.
 
 ## 7. Pruebas
 
