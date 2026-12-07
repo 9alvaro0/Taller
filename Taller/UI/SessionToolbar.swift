@@ -1,0 +1,97 @@
+import SwiftUI
+import TallerCore
+
+/// Barra superior de la sesión con foco: nombre, rama, diff, estado y botones.
+struct SessionToolbar: View {
+    let session: SessionModel
+    let isSplit: Bool
+    let actions: AppActions
+
+    var body: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 12) {
+                Text(session.displayName)
+                    .font(Theme.chrome(15, .semibold))
+                    .lineLimit(1)
+                if let git = session.git {
+                    branchChip(git.branch)
+                    diff(git)
+                }
+                StatusPill(status: session.status)
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 6) {
+                iconButton("rectangle.split.2x1", label: "Dividir pantalla", help: "Dividir pantalla ⌘D",
+                           isOn: isSplit, action: actions.toggleSplit)
+                if session.xcodeProject != nil {
+                    iconButton("chevron.left.forwardslash.chevron.right", label: "Abrir en Xcode", help: "Abrir en Xcode") {
+                        actions.openInXcode(session)
+                    }
+                }
+                iconButton("folder", label: "Abrir en Finder", help: "Abrir en Finder") {
+                    actions.openInFinder(session)
+                }
+                .disabled(session.folderMissing)
+            }
+        }
+        .padding(.leading, 22)
+        .padding(.trailing, 16)
+        .frame(height: Theme.toolbarHeight)
+    }
+
+    private func branchChip(_ branch: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: 11))
+            Text(branch)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(Theme.mono(12))
+        .foregroundStyle(Theme.branchText)
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(Theme.chipBackground, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Rama \(branch)")
+    }
+
+    private func diff(_ git: GitInfo) -> some View {
+        let added = Text(verbatim: "+\(git.added)").foregroundStyle(Theme.added)
+        let deleted = Text(verbatim: "−\(git.deleted)").foregroundStyle(Theme.deleted)
+        let files = Text(verbatim: "· \(git.files) \(git.files == 1 ? "fichero" : "ficheros")").foregroundStyle(Theme.tertiaryText)
+        return Text("\(added) \(deleted) \(files)")
+            .font(Theme.mono(12))
+            .lineLimit(1)
+            .accessibilityLabel(SessionText.diffSummary(added: git.added, deleted: git.deleted, files: git.files))
+    }
+
+    private func iconButton(
+        _ symbol: String,
+        label: String,
+        help: String,
+        isOn: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.iconText)
+                .frame(width: 34, height: 34)
+                .background(isOn ? Theme.selectedRow : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(isOn ? Theme.selectedRowBorder : Theme.controlBorder)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}

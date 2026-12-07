@@ -1,0 +1,290 @@
+import AppKit
+import SwiftUI
+import TallerCore
+
+/// Buscador ⌘K: sesiones filtradas y acciones. ↑↓ para moverse, ↵ para elegir, esc para cerrar.
+struct CommandPalette: View {
+    let model: AppModel
+    let actions: AppActions
+
+    @State private var query = ""
+    @State private var highlighted: Int? = 0
+    @State private var keyMonitor = PaletteKeyMonitor()
+    @FocusState private var fieldFocused: Bool
+
+    private static let newSessionTitle = "Nueva sesión en otro repo…"
+    private static let splitTitle = "Dividir pantalla"
+
+    private enum Entry: Identifiable {
+        case session(SessionModel)
+        case newSession
+        case split
+
+        var id: String {
+            switch self {
+            case .session(let s): s.id.uuidString
+            case .newSession: "nueva-sesion"
+            case .split: "dividir"
+            }
+        }
+    }
+
+    private var sessionEntries: [Entry] {
+        model.sessions
+            .filter { s in
+                PaletteSearch.matches(query, fields: [
+                    s.displayName, s.git?.branch ?? "", SessionText.stateLabel(s.status),
+                ])
+            }
+            .map(Entry.session)
+    }
+
+    private var actionEntries: [Entry] {
+        var result: [Entry] = []
+        if PaletteSearch.matches(query, fields: [Self.newSessionTitle]) { result.append(.newSession) }
+        if model.sessions.count > 1, PaletteSearch.matches(query, fields: [Self.splitTitle]) { result.append(.split) }
+        return result
+    }
+
+    private var entries: [Entry] { sessionEntries + actionEntries }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Theme.scrim
+                .contentShape(Rectangle())
+                .onTapGesture { close() }
+                .accessibilityHidden(true)
+
+            card
+                .padding(.top, 120)
+                .padding(.horizontal, 16)
+        }
+        .onAppear {
+            fieldFocused = true
+            keyMonitor.start(handle)
+        }
+        .onDisappear { keyMonitor.stop() }
+        .onChange(of: query) { _, _ in highlighted = entries.isEmpty ? nil : 0 }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+                TextField("Buscar sesión o acción…", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(Theme.chrome(15))
+                    .foregroundStyle(Theme.text)
+                    .focused($fieldFocused)
+                    .accessibilityLabel("Buscar sesión o acción")
+                Button(action: close) {
+                    Text("esc")
+                        .font(Theme.mono(11, .medium))
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.paletteBorder))
+                }
+                .buttonStyle(.plain)
+                .help("Cerrar")
+                .accessibilityLabel("Cerrar")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.paletteDivider).frame(height: 1)
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    list
+                        .padding(8)
+                }
+                .scrollIndicators(.never)
+                .frame(maxHeight: 420)
+                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: highlighted) { _, index in
+                    guard let index, entries.indices.contains(index) else { return }
+                    proxy.scrollTo(entries[index].id)
+                }
+            }
+        }
+        .frame(width: 560)
+        .background(Theme.paletteBackground, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paletteBorder))
+        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        let sessions = sessionEntries
+        let actionsList = actionEntries
+        VStack(alignment: .leading, spacing: 0) {
+            if !sessions.isEmpty {
+                sectionTitle("Sesiones abiertas")
+                ForEach(Array(sessions.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: index)
+                }
+            }
+            if !actionsList.isEmpty {
+                sectionTitle("Acciones")
+                    .padding(.top, sessions.isEmpty ? 0 : 4)
+                ForEach(Array(actionsList.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, index: sessions.count + index)
+                }
+            }
+            if sessions.isEmpty && actionsList.isEmpty {
+                Text("Sin resultados")
+                    .font(Theme.chrome(13))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .padding(10)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.chrome(12))
+            .foregroundStyle(Theme.tertiaryText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ entry: Entry, index: Int) -> some View {
+        Button { activate(entry) } label: {
+            HStack(spacing: 10) {
+                rowContent(entry)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(highlighted == index ? Theme.paletteHighlight : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(entry.id)
+        .onHover { inside in if inside { highlighted = index } }
+        .accessibilityAddTraits(highlighted == index ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func rowContent(_ entry: Entry) -> some View {
+        switch entry {
+        case .session(let s):
+            let style = Theme.style(for: s.status)
+            RepoAvatarView(name: s.displayName, size: 24)
+            Text(s.displayName)
+                .font(Theme.chrome(14, .medium))
+                .lineLimit(1)
+            if let branch = s.git?.branch {
+                Text(branch)
+                    .font(Theme.mono(12))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                StatusDot(color: style.dot)
+                Text(SessionText.stateLabel(s.status))
+            }
+            .font(Theme.chrome(12))
+            .foregroundStyle(style.activity)
+            Text(model.shortcutNumber(for: s.id).map { "⌘\($0)" } ?? "")
+                .font(Theme.mono(11))
+                .foregroundStyle(Theme.mutedText)
+                .frame(width: 28, alignment: .trailing)
+        case .newSession:
+            actionRow(Self.newSessionTitle, shortcut: "⌘N")
+        case .split:
+            actionRow(Self.splitTitle, shortcut: "⌘D")
+        }
+    }
+
+    @ViewBuilder
+    private func actionRow(_ title: String, shortcut: String) -> some View {
+        Text(title)
+            .font(Theme.chrome(14))
+            .foregroundStyle(Theme.text)
+        Spacer(minLength: 8)
+        Text(shortcut)
+            .font(Theme.mono(11))
+            .foregroundStyle(Theme.mutedText)
+    }
+
+    // MARK: Teclado
+
+    private func handle(_ key: PaletteKeyMonitor.Key) -> Bool {
+        switch key {
+        case .up:
+            highlighted = PaletteSearch.step(from: highlighted, by: -1, count: entries.count)
+        case .down:
+            highlighted = PaletteSearch.step(from: highlighted, by: 1, count: entries.count)
+        case .enter:
+            let list = entries
+            if let highlighted, list.indices.contains(highlighted) {
+                activate(list[highlighted])
+            }
+        case .escape:
+            close()
+        }
+        return true
+    }
+
+    private func activate(_ entry: Entry) {
+        switch entry {
+        case .session(let s): actions.select(s.id)
+        case .newSession: actions.newSession()
+        case .split: actions.toggleSplit()
+        }
+    }
+
+    private func close() {
+        actions.window.paletteOpen = false
+    }
+}
+
+/// Intercepta ↑↓, ↵ y esc mientras ⌘K está abierto: el campo de texto de AppKit se
+/// quedaría con las flechas y el escape antes de que llegaran a SwiftUI.
+@MainActor
+final class PaletteKeyMonitor {
+    enum Key { case up, down, enter, escape }
+
+    private var monitor: Any?
+
+    func start(_ handler: @escaping @MainActor (Key) -> Bool) {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Los monitores locales se ejecutan en el hilo principal.
+            guard let key = Self.key(for: event) else { return event }
+            // Durante una composición de IME, ↵ y esc son del método de entrada.
+            let composing = (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
+            if composing { return event }
+            let handled = MainActor.assumeIsolated { handler(key) }
+            return handled ? nil : event
+        }
+    }
+
+    func stop() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        monitor = nil
+    }
+
+    private static func key(for event: NSEvent) -> Key? {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard flags.isEmpty else { return nil }
+        switch event.keyCode {
+        case 126: return .up
+        case 125: return .down
+        case 36, 76: return .enter
+        case 53: return .escape
+        default: return nil
+        }
+    }
+}

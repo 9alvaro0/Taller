@@ -1,0 +1,265 @@
+import SwiftUI
+import TallerCore
+
+/// Zona de paneles: uno o dos (pantalla dividida). Todas las terminales lanzadas viven en
+/// un único `ForEach` estable por sesión, de modo que cambiar de sesión o de panel solo
+/// mueve u oculta su vista; nunca la recrea.
+struct PaneArea: View {
+    let model: AppModel
+    let window: WindowState
+    let actions: AppActions
+
+    /// Margen de la terminal dentro del panel (el fondo es el mismo que el de la terminal).
+    private static let terminalInsets = EdgeInsets(top: 10, leading: 14, bottom: 6, trailing: 8)
+    private static let reopenBarHeight: CGFloat = 48
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = Layout(size: proxy.size, isSplit: model.secondary != nil)
+            ZStack(alignment: .topLeading) {
+                Theme.background
+
+                if model.sessions.isEmpty {
+                    emptyState.frame(width: proxy.size.width, height: proxy.size.height)
+                } else {
+                    ForEach(panes(layout)) { pane in
+                        paneChrome(pane)
+                    }
+
+                    ForEach(model.sessions) { session in
+                        if let terminal = session.terminal {
+                            terminalView(session, terminal: terminal, layout: layout)
+                        }
+                    }
+
+                    ForEach(panes(layout)) { pane in
+                        paneOverlay(pane)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Geometría
+
+    private struct Layout {
+        let primary: CGRect
+        let secondary: CGRect?
+        let hasHeaders: Bool
+
+        init(size: CGSize, isSplit: Bool) {
+            if isSplit {
+                let width = (size.width - 1) / 2
+                primary = CGRect(x: 0, y: 0, width: width, height: size.height)
+                secondary = CGRect(x: width + 1, y: 0, width: size.width - width - 1, height: size.height)
+            } else {
+                primary = CGRect(origin: .zero, size: size)
+                secondary = nil
+            }
+            hasHeaders = isSplit
+        }
+
+        /// Zona de contenido del panel (sin la cabecera).
+        func content(_ pane: CGRect) -> CGRect {
+            guard hasHeaders else { return pane }
+            let header = Theme.paneHeaderHeight
+            return CGRect(x: pane.minX, y: pane.minY + header, width: pane.width, height: max(0, pane.height - header))
+        }
+    }
+
+    private struct Pane: Identifiable {
+        let id: WindowState.Pane
+        let session: SessionModel
+        let frame: CGRect
+        let content: CGRect
+        let isFocused: Bool
+        let showsHeader: Bool
+    }
+
+    private func panes(_ layout: Layout) -> [Pane] {
+        var result: [Pane] = []
+        let focused = actions.focusedID
+        if let s = model.selected {
+            result.append(Pane(id: .primary, session: s, frame: layout.primary, content: layout.content(layout.primary),
+                               isFocused: s.id == focused, showsHeader: layout.hasHeaders))
+        }
+        if let s = model.secondary, let frame = layout.secondary {
+            result.append(Pane(id: .secondary, session: s, frame: frame, content: layout.content(frame),
+                               isFocused: s.id == focused, showsHeader: true))
+        }
+        return result
+    }
+
+    private func terminalRect(in content: CGRect, session: SessionModel) -> CGRect {
+        let i = Self.terminalInsets
+        let bottom = i.bottom + (session.shellExited ? Self.reopenBarHeight : 0)
+        return CGRect(
+            x: content.minX + i.leading,
+            y: content.minY + i.top,
+            width: max(0, content.width - i.leading - i.trailing),
+            height: max(0, content.height - i.top - bottom)
+        )
+    }
+
+    // MARK: Terminales
+
+    @ViewBuilder
+    private func terminalView(_ session: SessionModel, terminal: TerminalSession, layout: Layout) -> some View {
+        let pane = panes(layout).first { $0.session.id == session.id }
+        let isVisible = pane != nil
+        // Las ocultas conservan el tamaño del panel principal para no redimensionar el PTY.
+        let rect = terminalRect(in: pane?.content ?? layout.content(layout.primary), session: session)
+        let isFocused = pane?.isFocused == true && !window.paletteOpen
+        TerminalHostView(
+            session: terminal,
+            isVisible: isVisible,
+            isFocused: isFocused,
+            onFocusRequest: pane.map { p in { actions.focus(p.id) } }
+        )
+        .id(session.record.id)
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .zIndex(isVisible ? 1 : 0)
+        .accessibilityHidden(!isVisible)
+    }
+
+    // MARK: Cabeceras y estados del panel
+
+    @ViewBuilder
+    private func paneChrome(_ pane: Pane) -> some View {
+        ZStack(alignment: .topLeading) {
+            if pane.id == .secondary {
+                Rectangle().fill(Theme.border).frame(width: 1)
+                    .offset(x: -1)
+            }
+            if pane.showsHeader {
+                PaneHeader(session: pane.session)
+                    .frame(height: Theme.paneHeaderHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { actions.focus(pane.id) }
+                if pane.isFocused {
+                    Rectangle().fill(Theme.accent).frame(height: Theme.focusLineHeight)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .frame(width: pane.frame.width, height: pane.frame.height, alignment: .topLeading)
+        .position(x: pane.frame.midX, y: pane.frame.midY)
+        .zIndex(2)
+    }
+
+    @ViewBuilder
+    private func paneOverlay(_ pane: Pane) -> some View {
+        let s = pane.session
+        if s.folderMissing {
+            FolderMissingView(path: s.record.path) { actions.requestClose(s.id) }
+                .frame(width: pane.content.width, height: pane.content.height)
+                .background(Theme.background)
+                .contentShape(Rectangle())
+                .onTapGesture { actions.focus(pane.id) }
+                .position(x: pane.content.midX, y: pane.content.midY)
+                .zIndex(3)
+        } else if s.shellExited {
+            ReopenBar { actions.focus(pane.id); model.relaunch(s.id) }
+                .frame(width: pane.content.width, height: Self.reopenBarHeight)
+                .position(x: pane.content.midX, y: pane.content.maxY - Self.reopenBarHeight / 2)
+                .zIndex(3)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Text("Ninguna sesión abierta")
+                .font(Theme.chrome(15, .semibold))
+            Text("Elige la carpeta de un repositorio para abrir Claude Code en ella.")
+                .font(Theme.chrome(13))
+                .foregroundStyle(Theme.secondaryText)
+            Button("Nueva sesión", action: actions.newSession)
+                .controlSize(.large)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+    }
+}
+
+/// Cabecera fina de cada panel en pantalla dividida.
+private struct PaneHeader: View {
+    let session: SessionModel
+
+    var body: some View {
+        let style = Theme.style(for: session.status)
+        HStack(spacing: 8) {
+            StatusDot(color: style.dot)
+            Text(session.displayName)
+                .font(Theme.chrome(12, .medium))
+                .lineLimit(1)
+            if let branch = session.git?.branch {
+                Text(branch)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.tertiaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            Text(SessionText.stateLabel(session.status))
+                .font(Theme.chrome(12))
+                .foregroundStyle(style.pillForeground)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.paneHeaderBorder).frame(height: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Panel de una sesión cuya carpeta ya no existe.
+private struct FolderMissingView: View {
+    let path: String
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "folder.badge.questionmark")
+                .font(.system(size: 28))
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+            Text("La carpeta ya no existe")
+                .font(Theme.chrome(15, .semibold))
+            Text(path)
+                .font(Theme.mono(12))
+                .foregroundStyle(Theme.tertiaryText)
+                .textSelection(.enabled)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Button("Cerrar sesión", action: onClose)
+                .padding(.top, 6)
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+    }
+}
+
+/// Barra al pie del panel cuando la shell ha terminado.
+private struct ReopenBar: View {
+    let onReopen: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("La sesión ha terminado")
+                .font(Theme.chrome(13))
+                .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 0)
+            Button("Reabrir sesión", action: onReopen)
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.searchBackground)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+        }
+    }
+}
