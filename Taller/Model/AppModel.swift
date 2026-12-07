@@ -232,12 +232,14 @@ final class AppModel {
             NotificationCenter.default.removeObserver(defaultsObserver)
             self.defaultsObserver = nil
         }
-        for s in sessions {
-            guard let terminal = s.terminal else { continue }
+        let terminals = sessions.compactMap(\.terminal)
+        for terminal in terminals {
             terminal.onProcessExit = nil
             terminal.onKeypress = nil
-            terminal.terminate()
         }
+        // Bloquea como mucho `TerminalSession.exitGracePeriod`: la app sale enseguida y el
+        // remate asíncrono de `terminate()` no llegaría a ejecutarse.
+        TerminalSession.terminateAllAndWait(terminals)
         save()
     }
 
