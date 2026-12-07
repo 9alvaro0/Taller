@@ -5,7 +5,13 @@ public enum TerminalEnvironment {
     static let fallbackLANG = "en_US.UTF-8"
 
     /// Parte de `base` (el entorno de la app) y:
-    /// - quita `CLAUDECODE` (si no, Claude Code cree que corre dentro de otro) y `DYLD_*`;
+    /// - quita del entorno heredado las variables internas de una sesión de Claude Code
+    ///   (`CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_*`, `CLAUDE_AGENT_SDK_*`,
+    ///   `CLAUDE_PREVIEW_*`): si Taller se lanza desde una sesión de Claude Code, el `claude`
+    ///   de cada terminal se creería una sesión hija/SDK con auth delegada en el host y diría
+    ///   "Not logged in". No se quitan `ANTHROPIC_*` ni `CLAUDE_CONFIG_DIR` (configuración
+    ///   legítima del usuario). Tampoco `extra`, que se aplica después;
+    /// - quita `DYLD_*`;
     /// - fija `TERM`, `COLORTERM` y `TALLER_SESSION_ID`;
     /// - si no hay `LANG`, pone `<locale>.UTF-8`, o `en_US.UTF-8` si el identificador no
     ///   tiene la forma `ll_RR` o ese locale no está instalado;
@@ -17,7 +23,7 @@ public enum TerminalEnvironment {
         locale: Locale,
         localeExists: (String) -> Bool = TerminalEnvironment.isInstalled
     ) -> [String: String] {
-        var env = base.filter { key, _ in key != "CLAUDECODE" && !key.hasPrefix("DYLD_") }
+        var env = base.filter { key, _ in !key.hasPrefix("DYLD_") && !isClaudeSessionVariable(key) }
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
         env["TALLER_SESSION_ID"] = sessionID.uuidString
@@ -26,6 +32,11 @@ public enum TerminalEnvironment {
         }
         env.merge(extra) { _, new in new }
         return env
+    }
+
+    static func isClaudeSessionVariable(_ key: String) -> Bool {
+        ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT"].contains(key)
+            || ["CLAUDE_CODE_", "CLAUDE_AGENT_SDK_", "CLAUDE_PREVIEW_"].contains { key.hasPrefix($0) }
     }
 
     static func lang(for locale: Locale, localeExists: (String) -> Bool) -> String {

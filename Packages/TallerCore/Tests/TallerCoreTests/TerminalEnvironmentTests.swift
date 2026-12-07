@@ -56,6 +56,31 @@ import Testing
         #expect(env["HOME"] == "/h")
     }
 
+    @Test func quitaVariablesDeSesionDeClaude() {
+        let sesion = [
+            "CLAUDECODE": "1", "CLAUDE_PID": "123", "CLAUDE_EFFORT": "high",
+            "CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDE_CODE_SIMPLE": "1",
+            "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH": "1", "CLAUDE_CODE_SESSION_ID": "s",
+            "CLAUDE_CODE_MESSAGING_SOCKET": "/s", "CLAUDE_CODE_MESSAGING_TOKEN": "t",
+            "CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_CODE_EXECPATH": "/c", "CLAUDE_CODE_HOST_X": "h",
+            "CLAUDE_AGENT_SDK_MCP_NO_PREFIX": "1", "CLAUDE_AGENT_SDK_VERSION": "1",
+            "CLAUDE_PREVIEW_CLASSIFIER_FLOOR": "1",
+        ]
+        let propias = ["ANTHROPIC_BASE_URL": "https://gw", "CLAUDE_CONFIG_DIR": "/cfg", "HOME": "/h", "PATH": "/bin"]
+        let env = TerminalEnvironment.make(base: sesion.merging(propias) { a, _ in a }, sessionID: id, extra: [:], locale: Locale(identifier: "es_ES"))
+        for key in sesion.keys { #expect(env[key] == nil, "\(key) debería quitarse") }
+        for (key, value) in propias { #expect(env[key] == value, "\(key) debería conservarse") }
+    }
+
+    @Test func extraConservaClavesClaudeCode() {
+        let env = TerminalEnvironment.make(
+            base: ["CLAUDE_CODE_SESSION_ID": "heredada"], sessionID: id,
+            extra: ["CLAUDE_CODE_FOO": "mia", "CLAUDE_PID": "7"], locale: Locale(identifier: "es_ES"))
+        #expect(env["CLAUDE_CODE_SESSION_ID"] == nil)
+        #expect(env["CLAUDE_CODE_FOO"] == "mia")
+        #expect(env["CLAUDE_PID"] == "7")
+    }
+
     @Test func extraGanaAlBase() {
         let env = TerminalEnvironment.make(base: ["TALLER_SOCKET": "/old", "LANG": "C"], sessionID: id, extra: ["TALLER_SOCKET": "/new"], locale: Locale(identifier: "es_ES"))
         #expect(env["TALLER_SOCKET"] == "/new")
