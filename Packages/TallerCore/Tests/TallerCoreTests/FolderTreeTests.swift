@@ -37,6 +37,27 @@ struct FolderTreeTests {
         FolderTree.rows(roots: sample.roots, children: sample.children, expanded: expanded)
     }
 
+    @Test("Un repo reciente no se repite en el árbol; una carpeta que no es repo se queda aunque sea reciente")
+    func raicesFrenteARecientes() {
+        let listed = [folder("/r/Empresa"), folder("/r/Personal"), folder("/r/Suelto", git: true), folder("/r/Otro", git: true)]
+        let roots = FolderTree.roots(listed, recentKeys: ["/r/Empresa", "/r/Suelto"], key: { $0 })
+        #expect(roots.map(\.name) == ["Empresa", "Personal", "Otro"])
+        // Con todo el primer nivel en recientes, las carpetas siguen pudiéndose desplegar.
+        let all = FolderTree.roots(listed, recentKeys: Set(listed.map(\.path)), key: { $0 })
+        #expect(all.map(\.name) == ["Empresa", "Personal"])
+        #expect(FolderTree.rows(roots: all, children: [:], expanded: []).allSatisfy { $0.isExpandable })
+        #expect(FolderTree.roots(listed, recentKeys: [], key: { $0 }) == listed)
+    }
+
+    @Test("La clave por defecto iguala la ruta con barra final a la del reciente")
+    func raicesConClaveDeCarpeta() throws {
+        let root = try makeDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try makeTree(root, ["grupo", "repo/.git"])
+        let recentKeys = Set(["grupo/", "repo/"].map { ProjectFolders.folderKey(root.appendingPathComponent($0).path + "/") })
+        #expect(FolderTree.roots(ProjectFolders.list(in: root), recentKeys: recentKeys).map(\.name) == ["grupo"])
+    }
+
     @Test("Sin nada desplegado sale el primer nivel, y solo las que no son repo se pueden desplegar")
     func primerNivel() {
         let rows = sampleRows(expanded: [])

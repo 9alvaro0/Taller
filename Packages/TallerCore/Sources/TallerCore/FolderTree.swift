@@ -48,6 +48,18 @@ public enum FolderTree {
         !folder.isGitRepo
     }
 
+    /// Carpetas de primer nivel que forman el árbol: las de `listed` menos los repos que ya
+    /// salen en recientes (`recentKeys`, claves de `ProjectFolders.folderKey`). Una carpeta que
+    /// no es un repo se queda aunque sea reciente: es la única fila desde la que se puede
+    /// desplegar, y sin ella no habría forma de llegar a lo que tiene dentro.
+    public static func roots(
+        _ listed: [ProjectFolder],
+        recentKeys: Set<String>,
+        key: (String) -> String = ProjectFolders.folderKey
+    ) -> [ProjectFolder] {
+        listed.filter { canExpand($0) || !recentKeys.contains(key($0.path)) }
+    }
+
     /// Filas visibles, en orden: cada carpeta de `roots` y, debajo de las que están en
     /// `expanded` y ya tienen sus hijas en `children` (por ruta), esas hijas con un nivel más.
     /// Una carpeta en `expanded` sin entrada en `children` (aún cargando) sale plegada.

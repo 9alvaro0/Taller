@@ -93,7 +93,9 @@ struct NewSessionPalette: View {
         if browsing {
             return treeRows.map { .folder($0.folder, key: key($0.folder.path), place: .tree($0)) }
         }
-        return folders.filter(matches).map {
+        // Una carpeta reciente que sigue en el árbol para poder desplegarla no se repite al buscar.
+        let recentKeys = Set(recents.map { key($0.path) })
+        return folders.filter { matches($0) && !recentKeys.contains(key($0.path)) }.map {
             let row = FolderTreeRow(folder: $0, depth: 0, isExpandable: false, isExpanded: false)
             return .folder($0, key: key($0.path), place: .tree(row))
         }
@@ -357,7 +359,7 @@ struct NewSessionPalette: View {
     // MARK: Carga
 
     /// Todo lo que toca disco, una vez y fuera del hilo principal: recientes que existan,
-    /// carpetas de la raíz de Ajustes (sin las que ya salen en recientes), ramas leyendo `.git/HEAD` y
+    /// carpetas de la raíz de Ajustes (sin los repos que ya salen en recientes), ramas leyendo `.git/HEAD` y
     /// cuántas sesiones hay abiertas por carpeta.
     private func load() async {
         // Se lee en cada apertura: un cambio en Ajustes vale sin reiniciar.
@@ -379,7 +381,8 @@ struct NewSessionPalette: View {
                 return ProjectFolder(name: (path as NSString).lastPathComponent, path: path, isGitRepo: isGit)
             }
             let recentKeys = Set(recents.map { ProjectFolders.folderKey($0.path) })
-            let folders = ProjectFolders.list(in: root).filter { !recentKeys.contains(ProjectFolders.folderKey($0.path)) }
+            // Los repos recientes no se repiten; las carpetas que se despliegan sí se quedan.
+            let folders = FolderTree.roots(ProjectFolders.list(in: root), recentKeys: recentKeys)
             var branches: [String: String] = [:]
             for f in recents + folders where f.isGitRepo {
                 branches[f.path] = ProjectFolders.branch(atRepo: f.path)
