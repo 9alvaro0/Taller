@@ -19,8 +19,8 @@ settings:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     # scripts/release.sh sube estas dos al publicar; no tocarlas a mano.
-    MARKETING_VERSION: "1.7"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.8"
+    CURRENT_PROJECT_VERSION: "8"
     # Clave pública EdDSA con la que Sparkle valida las actualizaciones (la privada vive en el
     # llavero de quien publica, nunca en el repo).
     SPARKLE_PUBLIC_KEY: "z8y0eYMQ60Dzx/9oTNvjNtj6NG+1L5TArVPkD66CeMQ="
