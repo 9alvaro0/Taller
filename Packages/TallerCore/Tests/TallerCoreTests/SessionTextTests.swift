@@ -90,9 +90,9 @@ import Testing
 
     @Test func todasLasPalabrasEnAlgunCampo() {
         let fields = ["bandeja-front-ios", "develop", "Esperando tu respuesta"]
-        #expect(PaletteSearch.matches("bienv develop", fields: fields))
+        #expect(PaletteSearch.matches("band develop", fields: fields))
         #expect(PaletteSearch.matches("front esperando", fields: fields))
-        #expect(!PaletteSearch.matches("bienv main", fields: fields))
+        #expect(!PaletteSearch.matches("band main", fields: fields))
         #expect(!PaletteSearch.matches("tiendas", fields: fields))
     }
 
