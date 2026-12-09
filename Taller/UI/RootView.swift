@@ -216,7 +216,7 @@ struct AppActions {
         return true
     }
 
-    /// ⌘N: abre el buscador de carpetas (recientes y `~/Desarrollo`). Con la ventana cerrada, la
+    /// ⌘N: abre el buscador de carpetas (recientes y la carpeta de proyectos de Ajustes). Con la ventana cerrada, la
     /// muestra y lo abre en la siguiente vuelta del bucle, cuando ya es la ventana clave.
     func newSession() {
         window.paletteOpen = false
@@ -252,7 +252,7 @@ struct AppActions {
         panel.allowsMultipleSelection = false
         panel.prompt = "Abrir"
         panel.message = "Elige la carpeta del repositorio"
-        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desarrollo")
+        panel.directoryURL = ProjectFolders.root()
         guard panel.runModal() == .OK, let url = panel.url else { return }
         showWindowIfHidden()
         model.openFolder(url)

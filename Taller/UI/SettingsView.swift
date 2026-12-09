@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(QuickPrompts.key) private var quickPrompts = ""
     @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
     @AppStorage(PlayerSource.key) private var playerSource = PlayerSource.both.rawValue
+    @AppStorage(ProjectFolders.rootKey) private var projectsRoot = ""
 
     var body: some View {
         Form {
@@ -23,6 +24,25 @@ struct SettingsView: View {
                 Toggle("Retomar conversaciones al reabrir", isOn: $resumeOnReopen)
                 Toggle("Usar ⌥ como Meta", isOn: $optionAsMeta)
                 Toggle("Mostrar icono en la barra de menús", isOn: $showMenuBarIcon)
+            }
+
+            Section {
+                LabeledContent("Carpeta de proyectos") {
+                    let root = ProjectFolders.root(stored: projectsRoot)
+                    Text(ProjectFolders.displayPath(root))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(root.path)
+                    Button("Elegir…") { chooseProjectsRoot(from: root) }
+                    if !ProjectFolders.isDefaultRoot(root) {
+                        Button("Restablecer") { projectsRoot = "" }
+                            .help("Volver a \(ProjectFolders.displayPath(ProjectFolders.defaultRoot))")
+                    }
+                }
+            } footer: {
+                Text("Sus subcarpetas son las que ofrece ⌘N debajo de los recientes, y donde empieza «Otra carpeta…». Por defecto, \(ProjectFolders.displayPath(ProjectFolders.defaultRoot)). Si la carpeta no existe, ⌘N solo muestra los recientes.")
+                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -118,6 +138,21 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             player.refresh()
         }
+    }
+
+    /// Panel del Finder para elegir la carpeta de proyectos; empieza en la actual.
+    private func chooseProjectsRoot(from current: URL) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Elegir"
+        panel.message = "Elige la carpeta que contiene tus proyectos"
+        panel.directoryURL = current
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // La de por defecto se guarda vacía: así sigue al valor por defecto.
+        projectsRoot = ProjectFolders.isDefaultRoot(url) ? "" : url.path
     }
 
     @ViewBuilder

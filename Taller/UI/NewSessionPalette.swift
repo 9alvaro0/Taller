@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Buscador de ⌘N: recientes y carpetas de `~/Desarrollo`. ↵ abre una sesión nueva en la carpeta
+/// Buscador de ⌘N: recientes y carpetas de la raíz elegida en Ajustes. ↵ abre una sesión nueva en la carpeta
 /// (aunque ya tenga otra), ⌘↵ abre la hoja de worktree si la carpeta es un repo con sesión
 /// abierta, esc cierra. La última fila abre el panel del Finder.
 struct NewSessionPalette: View {
@@ -17,6 +17,8 @@ struct NewSessionPalette: View {
     @State private var loaded = false
     @State private var recents: [ProjectFolder] = []
     @State private var folders: [ProjectFolder] = []
+    /// Título de la sección de `folders`: la raíz de Ajustes tal como estaba al abrir.
+    @State private var rootTitle = ""
     @State private var branches: [String: String] = [:]
     /// Sesiones abiertas por carpeta (`ProjectFolders.folderKey`).
     @State private var openCounts: [String: Int] = [:]
@@ -153,7 +155,7 @@ struct NewSessionPalette: View {
                 ForEach(recent) { row($0) }
             }
             if !others.isEmpty {
-                sectionTitle("En ~/Desarrollo").padding(.top, recent.isEmpty ? 0 : 4)
+                sectionTitle(rootTitle).padding(.top, recent.isEmpty ? 0 : 4)
                 ForEach(others) { row($0) }
             }
             if !loaded {
@@ -232,10 +234,12 @@ struct NewSessionPalette: View {
     // MARK: Carga
 
     /// Todo lo que toca disco, una vez y fuera del hilo principal: recientes que existan,
-    /// carpetas de `~/Desarrollo` (sin las que ya salen en recientes), ramas leyendo `.git/HEAD` y
+    /// carpetas de la raíz de Ajustes (sin las que ya salen en recientes), ramas leyendo `.git/HEAD` y
     /// cuántas sesiones hay abiertas por carpeta.
     private func load() async {
-        let root = ProjectFolders.defaultRoot
+        // Se lee en cada apertura: un cambio en Ajustes vale sin reiniciar.
+        let root = ProjectFolders.root()
+        rootTitle = "En " + ProjectFolders.displayPath(root)
         let recentPaths = model.recentPaths
         let sessionPaths = model.sessions.map(\.record.path)
         struct Loaded: Sendable {
