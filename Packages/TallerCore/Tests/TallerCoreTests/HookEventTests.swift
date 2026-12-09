@@ -30,7 +30,7 @@ import Testing
 
     @Test func parseNotificationPermission() {
         let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"Claude needs your permission to use Bash"}"#))
-        #expect(e == .notification(message: "Claude needs your permission to use Bash", isIdleReminder: false))
+        #expect(e == .permissionPrompt(message: "Claude needs your permission to use Bash"))
     }
 
     @Test func parseNotificationIdleByType() {
@@ -44,10 +44,10 @@ import Testing
     }
 
     @Test func parseNotificationTypesWaiting() {
-        for type in ["permission_prompt", "elicitation_dialog"] {
-            let e = HookEvent.parse(event: "Notification", payload: data(#"{"message":"waiting for your input","notification_type":"\#(type)"}"#))
-            #expect(e == .notification(message: "waiting for your input", isIdleReminder: false))
-        }
+        let permission = HookEvent.parse(event: "Notification", payload: data(#"{"message":"waiting for your input","notification_type":"permission_prompt"}"#))
+        #expect(permission == .permissionPrompt(message: "waiting for your input"))
+        let question = HookEvent.parse(event: "Notification", payload: data(#"{"message":"waiting for your input","notification_type":"elicitation_dialog"}"#))
+        #expect(question == .notification(message: "waiting for your input", isIdleReminder: false))
     }
 
     @Test func parseNotificationUnknownTypeIgnored() {

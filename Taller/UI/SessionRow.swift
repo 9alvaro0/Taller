@@ -15,13 +15,26 @@ struct SessionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Button { actions.select(session.id) } label: {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                content(activity: activityText(now: context.date))
+        // Los botones del permiso van fuera del botón de la fila: dentro de otro botón no
+        // siempre reciben el clic.
+        VStack(alignment: .leading, spacing: 0) {
+            Button { actions.select(session.id) } label: {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    content(activity: activityText(now: context.date))
+                }
+            }
+            .buttonStyle(.plain)
+            .help(helpText)
+            if let permission = session.pendingPermission {
+                permissionBar(permission)
             }
         }
-        .buttonStyle(.plain)
-        .help(helpText)
+        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
+            }
+        }
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Renombrar…") { actions.rename(session.id) }
@@ -125,16 +138,51 @@ struct SessionRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent, lineWidth: 1.5)
-            }
-        }
         .contentShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText(activity: activity))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Lo que pide Claude Code y los botones para responder sin ir a la terminal. Alineado con
+    /// el texto de la fila (detrás del avatar).
+    private func permissionBar(_ permission: PendingPermission) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if permission.activity != nil {
+                Text(permission.summary)
+                    .font(Theme.mono(11))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .help(permission.message)
+            }
+            HStack(spacing: 4) {
+                permissionButton("Permitir", answer: .allow, permission: permission)
+                    .foregroundStyle(Theme.accentText)
+                permissionButton("Denegar", answer: .deny, permission: permission)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .padding(.leading, 8 + 22 + 9)
+        .padding(.trailing, 8)
+        .padding(.bottom, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func permissionButton(_ title: String, answer: PermissionAnswer, permission: PendingPermission) -> some View {
+        Button {
+            actions.model.answerPermission(answer, requestID: permission.id, in: session.id)
+        } label: {
+            Text(title)
+                .font(Theme.chrome(12, .medium))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .hoverHighlight(cornerRadius: 5)
+        }
+        .buttonStyle(.plain)
+        .help(answer == .allow
+              ? "Pulsa ↵ en el diálogo de Claude Code: permitir esta vez"
+              : "Pulsa Esc en el diálogo de Claude Code: no permitir")
     }
 
     /// Seleccionada: fondo plano. Panel derecho: el mismo a media opacidad. Encima: el de hover.
