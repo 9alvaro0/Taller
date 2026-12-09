@@ -26,6 +26,13 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
 - [ ] El icono del Dock muestra cuántas sesiones esperan y se vacía al atenderlas.
 
+## Barra de menús
+
+- [ ] El icono de terminal sale en la barra de menús; con una sesión esperando se rellena y muestra el número.
+- [ ] El menú lista las sesiones (las que esperan primero) con su actividad; elegir una con Taller cerrada o detrás trae la ventana y va a esa sesión.
+- [ ] *Nueva sesión…* abre el buscador de ⌘N; *Salir de Taller* sale como ⌘Q.
+- [ ] Ajustes › *Mostrar icono en la barra de menús* lo quita y lo vuelve a poner al momento.
+
 ## Terminal
 
 - [ ] ⌘F busca en el scrollback: ↵ y ⌘G más arriba, ⇧↵ y ⌘⇧G más abajo, esc cierra.

@@ -68,6 +68,10 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
   subagentes. La ayuda da el desglose y los proyectos con más uso. Se lee de `~/.claude/projects`,
   solo lectura.
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
+- **Barra de menús**: un icono de terminal (relleno y con el número cuando alguna sesión espera
+  tu respuesta). Su menú lista las sesiones, las que esperan primero, con lo que hace cada una;
+  elegir una trae la ventana delante y va a ella. También *Nueva sesión…*, *Mostrar Taller*, el
+  uso del día y *Salir*. Se quita en Ajustes › *Mostrar icono en la barra de menús*.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
 - **Retomar conversaciones (⌘⇧R, ⌘K o clic derecho › *Retomar otra conversación…*)**: lista
