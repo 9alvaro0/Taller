@@ -43,9 +43,11 @@ public enum LaunchCommand {
     }
 
     /// Argumentos del usuario para este repo, con un espacio delante; vacío si no hay. Van sin
-    /// entrecomillar a propósito: son texto de línea de órdenes que escribe él mismo. Si no son
-    /// válidos (`SessionRecord.argumentsProblem`, p. ej. un `sessions.json` editado a mano) se
-    /// omiten, para que la sesión siga arrancando.
+    /// entrecomillar a propósito: son texto de línea de órdenes que escribe él mismo, y la shell
+    /// los interpreta (comillas, `$VAR`). Lo que cortaría la orden o ejecutaría otra (también un
+    /// `$(…)` o unas comillas invertidas dentro de comillas dobles) no pasa
+    /// `SessionRecord.argumentsProblem`; si no son válidos (p. ej. un `sessions.json` editado a
+    /// mano) se omiten, para que la sesión siga arrancando.
     private static func extra(_ record: SessionRecord) -> String {
         guard SessionRecord.argumentsProblem(record.claudeArguments) == nil else { return "" }
         return SessionRecord.cleanArguments(record.claudeArguments).map { " \($0)" } ?? ""

@@ -37,17 +37,33 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     /// dentro de `claude …; exec "$SHELL" -l`, así que fuera de comillas no pueden llevar nada
     /// que corte o comente la orden (`; & | # < > ( )` o comillas invertidas) ni dejar una
     /// comilla o una `\` final sin cerrar.
+    ///
+    /// Dentro de comillas dobles la shell sigue sustituyendo órdenes, así que ahí tampoco se
+    /// admite un `$(` ni una comilla invertida sin escapar: la orden se ejecutaría en cada
+    /// arranque de la sesión. `$((…))` (aritmética) empieza por `$(` y cae con él. Sí se admite
+    /// la expansión de variables (`"$HOME/x"`, `"${VAR}"`), las formas escapadas (`\$(`,
+    /// `` \` ``) y cualquier cosa entre comillas simples, que es literal.
     public static func argumentsProblem(_ raw: String?) -> String? {
         guard let args = cleanArguments(raw) else { return nil }
         var quote: Character?
         var escaped = false
+        // Si el carácter anterior, dentro de comillas dobles, fue un `$` sin escapar.
+        var dollar = false
         for c in args {
             if escaped { escaped = false; continue }
             switch quote {
             case "'":
                 if c == "'" { quote = nil }
             case "\"":
-                if c == "\\" { escaped = true } else if c == "\"" { quote = nil }
+                if c == "\\" {
+                    escaped = true
+                } else if c == "\"" {
+                    quote = nil
+                } else if c == "`" || (c == "(" && dollar) {
+                    let found = c == "`" ? "`" : "$("
+                    return "No se admite «\(found)» dentro de comillas dobles: ejecutaría una orden en cada arranque."
+                }
+                dollar = c == "$"
             default:
                 switch c {
                 case "\\": escaped = true
