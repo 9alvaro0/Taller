@@ -44,6 +44,9 @@ final class AppModel {
 
     /// Uso de Claude Code en el día, para el pie de la barra lateral.
     @ObservationIgnored let dailyUsage = DailyUsageModel()
+    /// Todo el uso de Claude Code, para la ventana de Estadísticas. Se lee al abrirla, partiendo
+    /// de su caché en Application Support.
+    @ObservationIgnored let usageStats: UsageStatsModel
 
     static let resumeKey = "resumeOnReopen"
     @ObservationIgnored let notifier = Notifier()
@@ -51,6 +54,7 @@ final class AppModel {
 
     init(supportURL: URL = AppModel.defaultSupportURL()) {
         self.supportURL = supportURL
+        usageStats = UsageStatsModel(cacheURL: supportURL.appendingPathComponent(UsageStatsScanner.cacheFileName))
         do {
             try FileManager.default.createDirectory(
                 at: supportURL, withIntermediateDirectories: true,
@@ -262,6 +266,21 @@ final class AppModel {
         let clean = SessionRecord.cleanArguments(raw)
         guard registry.records.first(where: { $0.id == id })?.claudeArguments != clean else { return }
         registry.update(id: id) { $0.claudeArguments = clean }
+        save()
+    }
+
+    /// Nombre propio de la sesión; `nil` si usa el de la carpeta.
+    func customName(for id: UUID) -> String? {
+        registry.records.first { $0.id == id }?.customName
+    }
+
+    /// Da a la sesión un nombre propio en la barra lateral, los menús y los avisos. Vacío lo
+    /// quita y vuelve el de la carpeta (con su ` · N` si toca).
+    func setCustomName(_ raw: String, for id: UUID) {
+        let clean = SessionRecord.cleanName(raw)
+        guard registry.records.first(where: { $0.id == id })?.customName != clean else { return }
+        registry.update(id: id) { $0.customName = clean }
+        refreshNames()
         save()
     }
 

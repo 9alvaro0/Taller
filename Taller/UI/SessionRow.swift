@@ -24,6 +24,7 @@ struct SessionRow: View {
         .help(helpText)
         .onHover { hovering = $0 }
         .contextMenu {
+            Button("Renombrar…") { actions.rename(session.id) }
             Button("Argumentos de Claude Code…") { actions.editArguments(session.id) }
             Button("Retomar otra conversación…") { actions.resumeConversation(from: session.id) }
             if session.git != nil {
@@ -40,6 +41,11 @@ struct SessionRow: View {
     /// Ayuda de la fila: el título completo y el último prompt (la fila los corta a una línea).
     private var helpText: String {
         var lines: [String] = []
+        // Con nombre propio, la carpeta ya no se ve en la fila.
+        let folder = (session.record.path as NSString).lastPathComponent
+        if !session.displayName.hasPrefix(folder) {
+            lines.append("Carpeta: \(folder)")
+        }
         if let title = SessionText.topic(title: session.conversationTitle, lastPrompt: nil) {
             lines.append(title)
         }

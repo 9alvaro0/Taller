@@ -91,6 +91,9 @@ private struct TallerCommands: Commands {
             Button("Tamaño real") { model.resetFontSize() }
                 .keyboardShortcut("0")
             Divider()
+            Button(actions.window.statsOpen ? "Volver a las sesiones" : "Estadísticas", action: actions.toggleStats)
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+            Divider()
         }
 
         CommandMenu("Sesión") {
@@ -108,6 +111,10 @@ private struct TallerCommands: Commands {
             Button(actions.window.changesOpen ? "Ocultar cambios" : "Mostrar cambios", action: actions.toggleChanges)
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(!actions.window.isVisible || actions.focused == nil)
+            Button("Renombrar sesión…") {
+                if let id = actions.focusedID { actions.rename(id) }
+            }
+            .disabled(!actions.window.isVisible || actions.focused == nil)
             Button("Retomar conversación…") {
                 if let id = actions.focusedID { actions.resumeConversation(from: id) }
             }

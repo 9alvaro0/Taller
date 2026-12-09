@@ -42,12 +42,17 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Con Taller en segundo plano llega la notificación; un clic en ella abre esa sesión.
 - [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
 - [ ] El icono del Dock muestra cuántas sesiones esperan y se vacía al atenderlas.
+- [ ] `/compact` en una sesión: la fila dice "Compactando" y, al acabar, vuelve a parada con el % de contexto ya bajado.
+- [ ] Un error de la API (p. ej. sin red al enviar un prompt) lleva la sesión a "Necesitan tu atención" con el motivo.
+- [ ] Clic derecho › *Renombrar…*: el nombre nuevo sale en la fila, la barra superior, ⌘K, la barra de menús y los avisos; la ayuda de la fila dice la carpeta.
+- [ ] Renombrar una de dos sesiones de la misma carpeta: la otra pierde el `· 2`. Vaciar el nombre lo devuelve.
+- [ ] El nombre se conserva al cerrar y reabrir Taller.
 
 ## Barra de menús
 
 - [ ] El icono de terminal sale en la barra de menús; con una sesión esperando se rellena y muestra el número.
 - [ ] El menú lista las sesiones (las que esperan primero) con su actividad; elegir una con Taller cerrada o detrás trae la ventana y va a esa sesión.
-- [ ] *Nueva sesión…* abre el buscador de ⌘N; *Salir de Taller* sale como ⌘Q.
+- [ ] *Nueva sesión…* abre el buscador de ⌘N; *Estadísticas…* trae Taller delante con las estadísticas; *Salir de Taller* sale como ⌘Q.
 - [ ] Ajustes › *Mostrar icono en la barra de menús* lo quita y lo vuelve a poner al momento.
 
 ## Terminal
@@ -124,6 +129,23 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] La ayuda de la fila muestra el título y el último prompt completos.
 - [ ] Tras `/clear` el tema desaparece hasta el siguiente prompt.
 - [ ] El pie muestra `Hoy N` y su ayuda el desglose y los proyectos; sube al terminar cada respuesta.
+
+## Estadísticas
+
+- [ ] Clic en `Hoy N`, Ver › *Estadísticas* (⌘⇧U), ⌘K › *Estadísticas* y la barra de menús › *Estadísticas…* las muestran en la ventana principal, en lugar de las terminales (no abren otra ventana). La barra lateral sigue ahí.
+- [ ] Vuelven a las sesiones: la ✕, Esc, ⌘⇧U otra vez, clic en `Hoy N` otra vez, elegir una sesión en la barra lateral, ⌘1…⌘9 o ⌘N. Al volver, Claude Code sigue igual (no se ha redimensionado ni perdido texto) y tiene el teclado.
+- [ ] Con las estadísticas delante, escribir no llega a ninguna terminal y un clic en la zona no da foco a un panel de debajo.
+- [ ] La primera vez sale "Leyendo los transcripts de Claude Code…" y la interfaz de Taller sigue respondiendo mientras tanto; luego aparecen las cifras.
+- [ ] Tras eso existe `~/Library/Application Support/Taller/usage-stats-cache.plist` (permisos `-rw-------`). Salir, reabrir Taller y abrir Estadísticas: las cifras salen al momento y cuadran con las de antes más lo nuevo.
+- [ ] Borrar esa caché con Taller cerrada: al reabrir, Estadísticas vuelve a leerlo todo y enseña las mismas cifras.
+- [ ] Hoy / 7 días / 30 días / Año cambian las seis cifras, las barras (24 por hora, 7 o 30 por día, 12 por mes) y las tarjetas de proyecto, modelo y herramientas; el heatmap anual y "Cuándo trabajas" no cambian.
+- [ ] `Tokens nuevos` de Hoy coincide con `Hoy N` de la barra lateral; el % frente al periodo anterior sale verde si sube y rojo si baja.
+- [ ] Pasar el ratón por un día del heatmap, una celda de "Cuándo trabajas" o una barra enseña el día o la hora y los tokens o prompts.
+- [ ] El heatmap acaba en la semana actual, con los días que aún no han llegado vacíos; las rachas y el día récord cuadran con lo que se ve.
+- [ ] Con Claude Code trabajando en una sesión, el bloque de 5 h muestra desde cuándo y cuánto falta; las cifras se actualizan solas cada minuto (o con el botón de actualizar).
+- [ ] Doble clic (o clic derecho › *Retomar en una sesión*) en una fila de "Conversaciones más grandes" la abre en una sesión de Taller y vuelve a las sesiones; si ya estaba abierta, va a esa sesión.
+- [ ] Con apariencia Clara se lee bien (heatmaps, barras y colores del contexto).
+- [ ] Nada en `~/.claude` cambia al abrir las estadísticas (fecha de modificación de los transcripts) y no hay tráfico de red.
 
 ## Música (Spotify y Apple Music)
 

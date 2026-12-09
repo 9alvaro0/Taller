@@ -22,6 +22,7 @@ struct CommandPalette: View {
         case split
         case worktree
         case resume
+        case stats
         case prompt(text: String, title: String?)
 
         var id: String {
@@ -31,6 +32,7 @@ struct CommandPalette: View {
             case .split: "dividir"
             case .worktree: "worktree"
             case .resume: "retomar"
+            case .stats: "estadisticas"
             case .prompt(let text, _): "prompt-" + text
             }
         }
@@ -85,10 +87,12 @@ struct CommandPalette: View {
         if actions.focused != nil, PaletteSearch.matches(query, fields: [Self.resumeTitle, "retomar", "resume"]) {
             result.append(.resume)
         }
+        if PaletteSearch.matches(query, fields: [Self.statsTitle, "uso", "tokens"]) { result.append(.stats) }
         return result
     }
 
     private static let resumeTitle = "Retomar conversación…"
+    private static let statsTitle = "Estadísticas"
 
     private var entries: [Entry] { sessionEntries + actionEntries + promptEntries }
 
@@ -271,6 +275,8 @@ struct CommandPalette: View {
             actionRow(Self.worktreeTitle, shortcut: "")
         case .resume:
             actionRow(Self.resumeTitle, shortcut: "⌘⇧R")
+        case .stats:
+            actionRow(Self.statsTitle, shortcut: "⌘⇧U")
         case .prompt(let text, let title):
             Image(systemName: "arrow.turn.down.left")
                 .font(.system(size: 11, weight: .semibold))
@@ -336,6 +342,9 @@ struct CommandPalette: View {
             if let id = actions.focusedID { actions.newWorktree(from: id) }
         case .resume:
             if let id = actions.focusedID { actions.resumeConversation(from: id) }
+        case .stats:
+            close()
+            actions.showStats()
         case .prompt(let text, _): actions.sendPrompt(text)
         }
     }

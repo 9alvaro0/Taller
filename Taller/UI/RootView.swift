@@ -14,6 +14,8 @@ final class WindowState {
     @ObservationIgnored let changes = ChangesModel()
     /// Buscador de ⌘N abierto.
     var newSessionOpen = false
+    /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.
+    var statsOpen = false
 
     // MARK: ⌘F
 
@@ -32,6 +34,8 @@ final class WindowState {
     var pendingClose: UUID?
     /// Sesión cuyos argumentos de Claude Code se están editando (hoja abierta).
     var editingArguments: UUID?
+    /// Sesión a la que se está poniendo nombre (hoja abierta).
+    var renaming: UUID?
     /// Sesión desde cuyo repo se va a crear un worktree (hoja abierta).
     var worktreeSource: UUID?
     /// Sesión de cuya carpeta se elige una conversación que retomar (hoja abierta).
@@ -144,6 +148,7 @@ struct AppActions {
     func select(_ id: UUID) {
         model.select(id)
         window.focusedPane = .primary
+        window.statsOpen = false
         dismissOverlays()
         // Al cambiar de sesión lo normal es escribirle a Claude, no seguir buscando.
         window.findOpen = false
@@ -166,6 +171,14 @@ struct AppActions {
         dismissOverlays()
         window.findOpen = false
         window.editingArguments = id
+    }
+
+    /// Abre la hoja para ponerle nombre a la sesión.
+    func rename(_ id: UUID) {
+        guard windowIsVisible else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.renaming = id
     }
 
     /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
@@ -414,6 +427,26 @@ struct AppActions {
         guard windowIsVisible else { return }
         window.changesOpen.toggle()
     }
+
+    /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana
+    /// cerrada, la vuelve a mostrar.
+    func showStats() {
+        showWindowIfHidden()
+        dismissOverlays()
+        window.findOpen = false
+        window.changesOpen = false
+        window.statsOpen = true
+    }
+
+    /// Vuelve a las terminales.
+    func closeStats() {
+        window.statsOpen = false
+    }
+
+    /// ⌘⇧U y clic en «Hoy N».
+    func toggleStats() {
+        if window.statsOpen && windowIsVisible { closeStats() } else { showStats() }
+    }
 }
 
 /// Raíz de la ventana: barra lateral, barra superior, paneles y ⌘K.
@@ -448,6 +481,13 @@ struct RootView: View {
             PaneArea(model: model, window: window, actions: actions)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Encima y no en lugar de las terminales: quitarlas o esconderlas cambiaría el tamaño
+        // de su PTY. Mientras tanto no tienen el teclado (`PaneArea`).
+        .overlay {
+            if window.statsOpen {
+                StatsPage(stats: model.usageStats, app: model, actions: actions)
+            }
+        }
     }
 
     private func changesPanel(_ session: SessionModel) -> some View {
@@ -533,38 +573,7 @@ struct RootView: View {
         } message: { session in
             Text("Claude Code está trabajando en \(session.displayName). Si cierras la sesión, se detendrá.")
         }
-        .sheet(item: Binding(
-            get: { window.editingArguments.flatMap(model.session) },
-            set: { if $0 == nil { window.editingArguments = nil } }
-        )) { session in
-            ArgumentsSheet(
-                session: session,
-                initial: model.claudeArguments(for: session.id) ?? "",
-                onSave: { model.setClaudeArguments($0, for: session.id) }
-            )
-        }
-        .sheet(item: Binding(
-            get: { window.worktreeSource.flatMap(model.session) },
-            set: { if $0 == nil { window.worktreeSource = nil } }
-        )) { session in
-            WorktreeSheet(session: session) { branch in
-                let created = await model.createWorktree(from: session.id, branch: branch)
-                if created == nil { window.focusedPane = .primary }
-                return created
-            }
-        }
-        .sheet(item: Binding(
-            get: { window.resumeSource.flatMap(model.session) },
-            set: { if $0 == nil { window.resumeSource = nil } }
-        )) { session in
-            ConversationsSheet(
-                session: session,
-                openConversationIDs: model.openConversationIDs
-            ) { conversationID in
-                model.openConversation(folder: session.record.path, conversationID: conversationID)
-                window.focusedPane = .primary
-            }
-        }
+        .modifier(SessionSheets(model: model, window: window))
         .alert(
             "¿Eliminar el worktree?",
             isPresented: Binding(
@@ -592,5 +601,58 @@ struct RootView: View {
         } message: { message in
             Text(message)
         }
+    }
+}
+
+/// Hojas que actúan sobre una sesión (argumentos, nombre, worktree, retomar). Van aparte del
+/// `body` de `RootView` para que el compilador lo tipe en un tiempo razonable.
+private struct SessionSheets: ViewModifier {
+    let model: AppModel
+    let window: WindowState
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding(
+                get: { window.editingArguments.flatMap(model.session) },
+                set: { if $0 == nil { window.editingArguments = nil } }
+            )) { session in
+                ArgumentsSheet(
+                    session: session,
+                    initial: model.claudeArguments(for: session.id) ?? "",
+                    onSave: { model.setClaudeArguments($0, for: session.id) }
+                )
+            }
+            .sheet(item: Binding(
+                get: { window.renaming.flatMap(model.session) },
+                set: { if $0 == nil { window.renaming = nil } }
+            )) { session in
+                RenameSheet(
+                    session: session,
+                    initial: model.customName(for: session.id) ?? "",
+                    onSave: { model.setCustomName($0, for: session.id) }
+                )
+            }
+            .sheet(item: Binding(
+                get: { window.worktreeSource.flatMap(model.session) },
+                set: { if $0 == nil { window.worktreeSource = nil } }
+            )) { session in
+                WorktreeSheet(session: session) { branch in
+                    let created = await model.createWorktree(from: session.id, branch: branch)
+                    if created == nil { window.focusedPane = .primary }
+                    return created
+                }
+            }
+            .sheet(item: Binding(
+                get: { window.resumeSource.flatMap(model.session) },
+                set: { if $0 == nil { window.resumeSource = nil } }
+            )) { session in
+                ConversationsSheet(
+                    session: session,
+                    openConversationIDs: model.openConversationIDs
+                ) { conversationID in
+                    model.openConversation(folder: session.record.path, conversationID: conversationID)
+                    window.focusedPane = .primary
+                }
+            }
     }
 }

@@ -92,6 +92,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
 | ⌘⇧D | Mostrar u ocultar el panel de cambios de la sesión con foco |
 | ⌘⇧R | Retomar una conversación antigua de la carpeta de la sesión con foco |
+| ⌘⇧U | Estadísticas (otra vez para volver a las sesiones): uso de Claude Code por días, horas, proyectos, modelos y herramientas |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
@@ -113,7 +114,14 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
   misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
   retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.
+- **Renombrar**: clic derecho en una sesión › *Renombrar…* (o menú Sesión) le da un nombre
+  propio en la barra lateral, los menús y los avisos; vacío vuelve al de la carpeta. La ayuda de
+  la fila sigue diciendo la carpeta.
 - **Grupo "Necesitan tu atención"**: cada sesión muestra desde cuándo espera ("· hace 4 min").
+  También entra una sesión cuyo turno ha fallado por un error de la API (límite de uso,
+  autenticación…), con el motivo y su aviso.
+- **Compactando**: mientras Claude Code compacta la conversación (`/compact` o automático), la
+  sesión lo dice en vez de "Pensando", y el % de contexto se actualiza al terminar.
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
   `--model opus`). Se añaden tal cual a la orden `claude` y se aplican la próxima vez que se abra.
 - **Contexto**: la barra superior muestra el % de la ventana de contexto que ocupa la
@@ -129,12 +137,30 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Uso del día**: en el pie de la barra lateral, `Hoy 3,4 M` son los tokens nuevos (entrada,
   salida y caché escrita) de Claude Code desde las 00:00, también lo lanzado fuera de Taller y los
   subagentes. La ayuda da el desglose y los proyectos con más uso. Se lee de `~/.claude/projects`,
-  solo lectura.
+  solo lectura. Un clic abre las Estadísticas.
+- **Estadísticas (⌘⇧U, menú Ver, ⌘K, clic en `Hoy N` o la barra de menús)**: ocupan la zona de
+  las terminales (que siguen vivas debajo; Esc, la ✕, ⌘⇧U o elegir una sesión vuelven a ellas)
+  con el uso de Claude Code en este Mac (también fuera de Taller y los subagentes) para
+  Hoy, 7 días, 30 días o el último año: tokens nuevos frente al periodo anterior hasta la misma
+  hora, caché leída, prompts, conversaciones, tiempo con Claude trabajando y parte de subagentes;
+  heatmap del último año con rachas y día récord; barras por hora, día o mes; a qué horas
+  trabajas (últimos 90 días); reparto por proyecto, modelo y herramienta; el bloque de 5 h en
+  curso; y las conversaciones más grandes (doble clic la retoma en una sesión). Todo sale de
+  `~/.claude/projects`, solo lectura y sin red; la primera vez tarda unos segundos en leerlo y
+  luego solo lee lo añadido. Lo leído se guarda en
+  `~/Library/Application Support/Taller/usage-stats-cache.plist` (nunca en `~/.claude`), así que
+  al volver a abrir Taller las cifras salen al momento; borrarla solo hace que se lea todo otra
+  vez. Algunas cifras son aproximadas:
+  - *Proyecto*: la carpeta donde se abrió la conversación, aunque Claude haga `cd` después.
+  - *Claude trabajando*: de cada prompt al último mensaje de Claude antes del siguiente prompt,
+    cortando en huecos de más de 10 min sin mensajes (esperas de permisos, pausas).
+  - *Bloque de 5 h*: como ccusage, empieza en la hora en punto del primer mensaje sin bloque
+    activo; no es el límite oficial del plan.
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
 - **Barra de menús**: un icono de terminal (relleno y con el número cuando alguna sesión espera
   tu respuesta). Su menú lista las sesiones, las que esperan primero, con lo que hace cada una;
   elegir una trae la ventana delante y va a ella. También *Nueva sesión…*, *Mostrar Taller*, el
-  uso del día y *Salir*. Se quita en Ajustes › *Mostrar icono en la barra de menús*.
+  uso del día, *Estadísticas…* y *Salir*. Se quita en Ajustes › *Mostrar icono en la barra de menús*.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
 - **Retomar conversaciones (⌘⇧R, ⌘K o clic derecho › *Retomar otra conversación…*)**: lista

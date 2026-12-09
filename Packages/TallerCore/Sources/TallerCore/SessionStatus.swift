@@ -8,6 +8,7 @@ public enum SessionStatus: Equatable, Sendable {
     case claudeExited
 
     static let thinking = "Pensando"
+    static let compacting = "Compactando"
 
     public func reduce(_ event: HookEvent, now: Date) -> SessionStatus {
         if event == .processExited { return .claudeExited }
@@ -40,6 +41,19 @@ public enum SessionStatus: Equatable, Sendable {
         case .stop:
             if self == .claudeExited { return self }
             return .idle(since: now)
+
+        case .preCompact:
+            return working(activity: Self.compacting, now: now)
+
+        case .postCompact(let manual):
+            // Solo cierra la compactación que abrió `preCompact`: tras `/compact` no sigue
+            // ningún turno (y puede no llegar `Stop`); en una automática, Claude Code continúa.
+            guard case .working(let since, Self.compacting) = self else { return self }
+            return manual ? .idle(since: now) : .working(since: since, activity: Self.thinking)
+
+        case .stopFailure(let message):
+            if self == .claudeExited { return self }
+            return .waiting(message: message)
 
         case .processExited:
             return .claudeExited

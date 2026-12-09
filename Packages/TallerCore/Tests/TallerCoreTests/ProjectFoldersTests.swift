@@ -148,6 +148,31 @@ struct ProjectFoldersTests {
         #expect(after[a3.id] == "A · 2")
     }
 
+    @Test func nombrePropioSustituyeAlDeCarpetaYNoCuentaParaElNumero() {
+        let a1 = SessionRecord(path: "/x/A", customName: "Login")
+        let a2 = SessionRecord(path: "/x/A"), a3 = SessionRecord(path: "/x/A")
+        let names = ProjectFolders.displayNames([a1, a2, a3])
+        #expect(names[a1.id] == "Login")
+        #expect(names[a2.id] == "A")
+        #expect(names[a3.id] == "A · 2")
+    }
+
+    @Test func nombrePropioSeLimpia() {
+        #expect(SessionRecord.cleanName("  Login\nnuevo  ") == "Login nuevo")
+        #expect(SessionRecord.cleanName("   ") == nil)
+        #expect(SessionRecord.cleanName(nil) == nil)
+        #expect(SessionRecord.cleanName(String(repeating: "x", count: 200))?.count == SessionRecord.maxNameLength)
+        #expect(SessionRecord(path: "/x/A", customName: " ").customName == nil)
+    }
+
+    @Test func nombrePropioSobreviveAlGuardarYFaltaEnFicherosAntiguos() throws {
+        let r = SessionRecord(path: "/x/A", customName: "Login")
+        let decoded = try JSONDecoder().decode(SessionRecord.self, from: JSONEncoder().encode(r))
+        #expect(decoded.customName == "Login")
+        let old = #"{"id":"\#(UUID().uuidString)","path":"/x/A"}"#
+        #expect(try JSONDecoder().decode(SessionRecord.self, from: Data(old.utf8)).customName == nil)
+    }
+
     @Test func compartidasAlCargarSoloLasQueRepitenCarpeta() {
         let a1 = SessionRecord(path: "/x/A"), b = SessionRecord(path: "/x/B"), a2 = SessionRecord(path: "/x/A/")
         #expect(ProjectFolders.sharedFolderIDs([a1, b, a2]) == [a1.id, a2.id])

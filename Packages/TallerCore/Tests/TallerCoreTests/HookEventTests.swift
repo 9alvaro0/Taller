@@ -122,4 +122,26 @@ import Testing
         #expect(dec.event == "Stop")
         #expect(dec.payload == Data("{}".utf8))
     }
+
+    @Test func parseCompactacion() {
+        #expect(HookEvent.parse(event: "PreCompact", payload: data(#"{"trigger":"auto"}"#)) == .preCompact)
+        #expect(HookEvent.parse(event: "PostCompact", payload: data(#"{"trigger":"manual"}"#)) == .postCompact(manual: true))
+        #expect(HookEvent.parse(event: "PostCompact", payload: data(#"{"trigger":"auto"}"#)) == .postCompact(manual: false))
+        // Sin trigger se toma como automática: Claude Code sigue con el turno.
+        #expect(HookEvent.parse(event: "PostCompact", payload: data("{}")) == .postCompact(manual: false))
+    }
+
+    @Test func parseStopFailureTraduceElError() {
+        let e = HookEvent.parse(event: "StopFailure", payload: data(#"{"error":"rate_limit","error_details":"429"}"#))
+        #expect(e == .stopFailure(message: "Has llegado al límite de uso"))
+        let auth = HookEvent.parse(event: "StopFailure", payload: data(#"{"error":"authentication_failed"}"#))
+        #expect(auth == .stopFailure(message: "Falló la autenticación con Anthropic"))
+        let other = HookEvent.parse(event: "StopFailure", payload: data(#"{"error":"algo_nuevo"}"#))
+        #expect(other == .stopFailure(message: "La respuesta falló (algo_nuevo)"))
+    }
+
+    @Test func stopFailureConJSONRotoSigueAvisando() {
+        #expect(HookEvent.parse(event: "StopFailure", payload: data("{roto")) == .stopFailure(message: "La respuesta falló"))
+        #expect(HookEvent.parse(event: "PreCompact", payload: data("{roto")) == .preCompact)
+    }
 }

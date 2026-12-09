@@ -51,9 +51,13 @@ struct MenuBarMenu: View {
         Button("Mostrar Taller") {
             AppDelegate.showMainWindow()
         }
+        Divider()
         if let usage = model.dailyUsage.usage, usage.fresh > 0 {
-            Divider()
             Text("Hoy \(SessionText.tokens(usage.fresh)) tokens de Claude Code")
+        }
+        Button("Estadísticas…") {
+            actions.showStats()
+            NSApp.activate()
         }
         Divider()
         Button("Salir de Taller") {

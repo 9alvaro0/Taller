@@ -5,7 +5,7 @@ import Foundation
 public enum ClaudeSettings {
     public static let hookEvents = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop",
-        "SessionEnd",
+        "SessionEnd", "PreCompact", "PostCompact", "StopFailure",
     ]
 
     private static let eventsWithMatcher: Set<String> = ["PreToolUse", "PostToolUse"]

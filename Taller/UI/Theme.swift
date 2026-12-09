@@ -98,6 +98,28 @@ enum Theme {
     static let paletteDivider = Color(dark: 0x26282D, light: 0xE6E7EA)
     static let paletteHighlight = Color(dark: 0x22252B, light: 0xEDF0F4)
 
+    // MARK: Estadísticas
+
+    /// Tarjetas de la ventana de Estadísticas: sin borde, un escalón sobre el fondo.
+    static let card = sidebar
+    static let cardDivider = paneHeaderBorder
+    static let barTrack = footerButtonBackground
+    /// Heatmaps, de "sin uso" a "máximo" (6 tonos de azul, como el boceto).
+    static let heatScale: [Color] = [
+        Color(dark: 0x17191D, light: 0xEBEDF0), Color(dark: 0x1B2B46, light: 0xC9D9F5),
+        Color(dark: 0x24406E, light: 0x9DBBEC), Color(dark: 0x3360A6, light: 0x6C97DD),
+        Color(dark: 0x4D7CC9, light: 0x3B68BA), Color(dark: 0x8FB4FF, light: 0x24478A),
+    ]
+    static let statsCacheWrite = Color(dark: 0x2A4778, light: 0xA8BFE8)
+    static let statsOutput = Color(dark: 0x4D7CC9, light: 0x3B68BA)
+    static let statsInput = Color(dark: 0xB7CEFF, light: 0x1C3A73)
+    static let statsToolBar = Color(dark: 0x24406E, light: 0xC9D9F5)
+    static let modelPalette: [Color] = [
+        Color(dark: 0xB7CEFF, light: 0x2B57A8), Color(dark: 0x4D7CC9, light: 0x6C97DD),
+        Color(dark: 0xF2C98A, light: 0xD58A12), Color(dark: 0x8FDCCB, light: 0x1D6656),
+        Color(dark: 0xC3A8F5, light: 0x5B3E94), Color(dark: 0xF0A3B5, light: 0x8E2D46),
+    ]
+
     // MARK: Medidas
 
     static let sidebarWidth: CGFloat = 272

@@ -95,4 +95,28 @@ import Testing
         let s = SessionStatus.working(since: t0, activity: "x").reduce(.stop, now: now)
         #expect(s == .idle(since: now))
     }
+
+    @Test func compactarEnMitadDelTurnoConservaSinceYVuelveAPensar() {
+        let compacting = SessionStatus.working(since: t0, activity: "x").reduce(.preCompact, now: now)
+        #expect(compacting == .working(since: t0, activity: "Compactando"))
+        #expect(compacting.reduce(.postCompact(manual: false), now: now) == .working(since: t0, activity: "Pensando"))
+    }
+
+    @Test func compactarAManoTerminaParada() {
+        let compacting = SessionStatus.idle(since: t0).reduce(.preCompact, now: now)
+        #expect(compacting == .working(since: now, activity: "Compactando"))
+        #expect(compacting.reduce(.postCompact(manual: true), now: now) == .idle(since: now))
+    }
+
+    @Test func postCompactSinCompactarNoCambiaNada() {
+        let idle = SessionStatus.idle(since: t0)
+        #expect(idle.reduce(.postCompact(manual: true), now: now) == idle)
+        #expect(SessionStatus.claudeExited.reduce(.preCompact, now: now) == .claudeExited)
+    }
+
+    @Test func stopFailurePideAtencion() {
+        let s = SessionStatus.working(since: t0, activity: "x").reduce(.stopFailure(message: "límite"), now: now)
+        #expect(s == .waiting(message: "límite"))
+        #expect(SessionStatus.claudeExited.reduce(.stopFailure(message: "límite"), now: now) == .claudeExited)
+    }
 }
