@@ -92,6 +92,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
 | ⌘⇧D | Mostrar u ocultar el panel de cambios de la sesión con foco |
 | ⌘⇧R | Retomar una conversación antigua de la carpeta de la sesión con foco |
+| ⌘⇧U | Ventana de Estadísticas: uso de Claude Code por días, horas, proyectos, modelos y herramientas |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
@@ -129,12 +130,26 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Uso del día**: en el pie de la barra lateral, `Hoy 3,4 M` son los tokens nuevos (entrada,
   salida y caché escrita) de Claude Code desde las 00:00, también lo lanzado fuera de Taller y los
   subagentes. La ayuda da el desglose y los proyectos con más uso. Se lee de `~/.claude/projects`,
-  solo lectura.
+  solo lectura. Un clic abre las Estadísticas.
+- **Estadísticas (⌘⇧U, menú Ventana, ⌘K, clic en `Hoy N` o la barra de menús)**: una ventana
+  aparte con el uso de Claude Code en este Mac (también fuera de Taller y los subagentes) para
+  Hoy, 7 días, 30 días o el último año: tokens nuevos frente al periodo anterior hasta la misma
+  hora, caché leída, prompts, conversaciones, tiempo con Claude trabajando y parte de subagentes;
+  heatmap del último año con rachas y día récord; barras por hora, día o mes; a qué horas
+  trabajas (últimos 90 días); reparto por proyecto, modelo y herramienta; el bloque de 5 h en
+  curso; y las conversaciones más grandes (doble clic la retoma en una sesión). Todo sale de
+  `~/.claude/projects`, solo lectura y sin red; la primera vez tarda unos segundos en leerlo y
+  luego solo lee lo añadido. Algunas cifras son aproximadas:
+  - *Proyecto*: la carpeta donde se abrió la conversación, aunque Claude haga `cd` después.
+  - *Claude trabajando*: de cada prompt al último mensaje de Claude antes del siguiente prompt,
+    cortando en huecos de más de 10 min sin mensajes (esperas de permisos, pausas).
+  - *Bloque de 5 h*: como ccusage, empieza en la hora en punto del primer mensaje sin bloque
+    activo; no es el límite oficial del plan.
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
 - **Barra de menús**: un icono de terminal (relleno y con el número cuando alguna sesión espera
   tu respuesta). Su menú lista las sesiones, las que esperan primero, con lo que hace cada una;
   elegir una trae la ventana delante y va a ella. También *Nueva sesión…*, *Mostrar Taller*, el
-  uso del día y *Salir*. Se quita en Ajustes › *Mostrar icono en la barra de menús*.
+  uso del día, *Estadísticas…* y *Salir*. Se quita en Ajustes › *Mostrar icono en la barra de menús*.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
 - **Retomar conversaciones (⌘⇧R, ⌘K o clic derecho › *Retomar otra conversación…*)**: lista

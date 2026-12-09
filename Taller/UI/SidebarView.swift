@@ -16,6 +16,7 @@ struct SidebarView: View {
     @State private var dragging: UUID?
     /// Tarea que limpia `dragging` al soltar el botón; se cancela al empezar otro arrastre.
     @State private var dragReset: Task<Void, Never>?
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -187,7 +188,8 @@ struct SidebarView: View {
         .accessibilityHint(reason)
     }
 
-    /// "Hoy 3,4 M": tokens nuevos de Claude Code hoy. La ayuda da el desglose y los proyectos.
+    /// "Hoy 3,4 M": tokens nuevos de Claude Code hoy. La ayuda da el desglose y los proyectos;
+    /// un clic abre la ventana de Estadísticas.
     private func dailyUsageLabel(_ usage: DailyUsage) -> some View {
         let total = usage.total
         var lines = [
@@ -200,14 +202,23 @@ struct SidebarView: View {
             lines.append("")
             lines += top.map { "\($0.name): \(SessionText.tokens($0.usage.input + $0.usage.output + $0.usage.cacheCreation))" }
         }
-        return Text("Hoy \(SessionText.tokens(usage.fresh))")
-            .font(Theme.chrome(11))
-            .monospacedDigit()
-            .foregroundStyle(Theme.mutedText)
-            .lineLimit(1)
-            .fixedSize()
-            .help(lines.joined(separator: "\n"))
-            .accessibilityLabel(lines.joined(separator: ". "))
+        lines += ["", "Clic para ver las estadísticas (⌘⇧U)"]
+        return Button { openWindow(id: StatsWindow.id) } label: {
+            Text("Hoy \(SessionText.tokens(usage.fresh))")
+                .font(Theme.chrome(11))
+                .monospacedDigit()
+                .foregroundStyle(Theme.mutedText)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 4)
+                .frame(height: 22)
+                .contentShape(Rectangle())
+                .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+        .help(lines.joined(separator: "\n"))
+        .accessibilityLabel(lines.dropLast().joined(separator: ". "))
+        .accessibilityHint("Abre las estadísticas")
     }
 
     private var footer: some View {

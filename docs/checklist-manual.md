@@ -44,7 +44,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 - [ ] El icono de terminal sale en la barra de menús; con una sesión esperando se rellena y muestra el número.
 - [ ] El menú lista las sesiones (las que esperan primero) con su actividad; elegir una con Taller cerrada o detrás trae la ventana y va a esa sesión.
-- [ ] *Nueva sesión…* abre el buscador de ⌘N; *Salir de Taller* sale como ⌘Q.
+- [ ] *Nueva sesión…* abre el buscador de ⌘N; *Estadísticas…* abre esa ventana delante; *Salir de Taller* sale como ⌘Q.
 - [ ] Ajustes › *Mostrar icono en la barra de menús* lo quita y lo vuelve a poner al momento.
 
 ## Terminal
@@ -121,6 +121,19 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] La ayuda de la fila muestra el título y el último prompt completos.
 - [ ] Tras `/clear` el tema desaparece hasta el siguiente prompt.
 - [ ] El pie muestra `Hoy N` y su ayuda el desglose y los proyectos; sube al terminar cada respuesta.
+
+## Estadísticas
+
+- [ ] Clic en `Hoy N`, Ventana › *Estadísticas* (⌘⇧U), ⌘K › *Estadísticas* y la barra de menús › *Estadísticas…* abren la misma ventana (no una segunda); ⌘⇧U no hace nada más en la ventana principal.
+- [ ] La primera vez sale "Leyendo los transcripts de Claude Code…" y la interfaz de Taller sigue respondiendo mientras tanto; luego aparecen las cifras.
+- [ ] Hoy / 7 días / 30 días / Año cambian las seis cifras, las barras (24 por hora, 7 o 30 por día, 12 por mes) y las tarjetas de proyecto, modelo y herramientas; el heatmap anual y "Cuándo trabajas" no cambian.
+- [ ] `Tokens nuevos` de Hoy coincide con `Hoy N` de la barra lateral; el % frente al periodo anterior sale verde si sube y rojo si baja.
+- [ ] Pasar el ratón por un día del heatmap, una celda de "Cuándo trabajas" o una barra enseña el día o la hora y los tokens o prompts.
+- [ ] El heatmap acaba en la semana actual, con los días que aún no han llegado vacíos; las rachas y el día récord cuadran con lo que se ve.
+- [ ] Con Claude Code trabajando en una sesión, el bloque de 5 h muestra desde cuándo y cuánto falta; las cifras se actualizan solas cada minuto (o con el botón de actualizar).
+- [ ] Doble clic (o clic derecho › *Retomar en una sesión*) en una fila de "Conversaciones más grandes" la abre en una sesión de Taller y trae la ventana principal; si ya estaba abierta, va a esa sesión.
+- [ ] Con apariencia Clara la ventana se lee bien (heatmaps, barras y colores del contexto).
+- [ ] Nada en `~/.claude` cambia al abrir la ventana (fecha de modificación de los transcripts) y no hay tráfico de red.
 
 ## Música (Spotify y Apple Music)
 
