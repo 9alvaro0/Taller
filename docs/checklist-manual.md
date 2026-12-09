@@ -68,6 +68,14 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] `echo $TERM_PROGRAM` en la shell de ⌘J imprime `Taller`, también si la app se lanzó desde Xcode o desde otra terminal (`ITERM_SESSION_ID`, `KITTY_WINDOW_ID`, `TMUX`… salen vacías).
 - [ ] Un clic en cada terminal le da el teclado.
 - [ ] Ocultar la shell con ⌘J no la cierra (al volver sigue su scrollback); `exit` sí la cierra.
+- [ ] ⌘clic en una ruta relativa que cita Claude Code (`Taller/TallerApp.swift`): con ⌘ se subraya y sale la mano; el clic la abre en el editor por defecto. En una sesión de worktree, abre el fichero del worktree.
+- [ ] ⌘clic en una ruta con línea (`Taller/TallerApp.swift:20` y `:20:5`): se abre en esa línea con VS Code, Cursor, Zed, Xcode o un IDE de JetBrains como editor por defecto de ese tipo (probar los que haya instalados; VS Code y Cursor pueden pedir confirmación la primera vez); con otro editor (TextEdit) se abre sin la línea.
+- [ ] ⌘clic en una ruta con puntuación detrás (`…/TallerApp.swift:20.` al final de una frase) y en una de `git diff` (`b/Taller/TallerApp.swift`) abre el fichero.
+- [ ] ⌘clic en una ruta que no existe (`Taller/NoExiste.swift:3`): no sale la mano (aunque se subraye) y el clic no hace nada (ni alerta).
+- [ ] ⌘clic en un ejecutable (`scripts/` + un script con permiso de ejecución), en un `.command`, en un `.app` y en una carpeta: se señala en Finder, no se ejecuta ni se abre.
+- [ ] ⌘clic en una URL `https://…` la abre en el navegador; en una con otro esquema (`ssh://host`) pide confirmación.
+- [ ] En la shell de ⌘J: `ls Taller/*.swift` y `git status` dan rutas que se abren con ⌘clic; `grep -n` da `ruta:línea:` y abre en la línea. Tras `cd` a una subcarpeta, las rutas relativas a ella solo se abren si la shell anuncia su carpeta (OSC 7; zsh no lo hace por defecto en Taller); las relativas a la carpeta de la sesión siguen abriéndose.
+- [ ] Con Claude Code en pantalla completa (`/tui fullscreen`, que captura el ratón): ⌘clic en una ruta la abre una sola vez (la abre Taller; Claude Code no la abre también en Finder) y no deja a Claude Code con una selección a medias.
 
 ## Prompts rápidos
 

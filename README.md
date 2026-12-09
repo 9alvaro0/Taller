@@ -95,6 +95,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘⇧U | Estadísticas (otra vez para volver a las sesiones): uso de Claude Code por días, horas, proyectos, modelos y herramientas |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
+| ⌘clic | Abrir la ruta o la URL que hay bajo el puntero en una terminal (con ⌘ pulsado se subraya) |
 | ⌘W | Cerrar la sesión con foco |
 
 - **Repos a varios niveles (⌘N)**: si tus repos no cuelgan directamente de la carpeta de
@@ -175,6 +176,16 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Shell auxiliar (⌘J)**: una shell normal en la carpeta de la sesión, debajo de Claude Code,
   para tests o git. Ocultarla no la cierra; se cierra con la sesión o con `exit`. Un clic elige
   qué terminal tiene el teclado.
+- **Rutas y URL en la terminal (⌘clic)**: con ⌘ pulsado, la ruta o la URL bajo el puntero se
+  subraya y un clic la abre. Las rutas relativas (`Sources/App.swift`) se buscan en la carpeta de
+  la sesión, o en la que diga la shell si la anuncia con OSC 7; solo las que existen son enlaces,
+  y hacen falta una `/` o un `~` para que se detecten (`App.swift:42` a secas no). Con línea
+  (`Sources/App.swift:42` o `:42:7`), el fichero se abre en esa línea si tu editor por defecto
+  para ese tipo es VS Code (o VSCodium o Cursor), Zed, Xcode, IntelliJ IDEA o Android Studio; con
+  otro editor se abre sin la línea. Un clic nunca ejecuta nada: solo se abren texto, código e imágenes
+  (la misma regla que en el panel de cambios); ejecutables, scripts, `.app`, carpetas y tipos
+  desconocidos se señalan en Finder. Las URL `http(s)` y `mailto` van a su aplicación; otros
+  esquemas piden confirmación.
 - **Prompts rápidos (⌘K)**: con Claude Code abierto, ⌘K ofrece enviar `/compact`, `/clear`,
   `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
 - **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o

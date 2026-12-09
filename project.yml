@@ -10,7 +10,7 @@ packages:
     path: Packages/TallerCore
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
-    from: 1.99.5
+    from: 1.99.6
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: 2.10.1

@@ -115,6 +115,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         terminalView.font = Self.terminalFont()
         terminalView.applyColors()
         terminalView.changeScrollback(Self.scrollbackLines)
+        terminalView.sessionDirectory = record.path
         terminalView.processDelegate = self
     }
 
@@ -222,7 +223,10 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
 
-    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+    /// La shell dice en qué carpeta está (OSC 7): las rutas relativas de su salida cuelgan de ahí.
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {
+        terminalView.shellDirectoryReported(directory)
+    }
 
     func processTerminated(source: TerminalView, exitCode: Int32?) {
         notifyExit()
@@ -252,7 +256,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
     }
 }
 
-/// Subclase con los ajustes de Taller: ⇧↵, arrastrar ficheros y enlaces.
+/// Subclase con los ajustes de Taller: ⇧↵, arrastrar ficheros y enlaces (⌘clic).
 ///
 /// `TerminalView.keyDown(with:)` es `public` (no `open`) en SwiftTerm 1.99.5, así que no
 /// se puede sobrescribir desde fuera del módulo, y `LocalProcessTerminalView` manda la
@@ -350,11 +354,60 @@ final class TallerTerminalView: LocalProcessTerminalView {
         return info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
     }
 
-    // MARK: Enlaces
+    // MARK: Enlaces (⌘clic)
+
+    /// Carpeta de la sesión (la del worktree, si lo es): de ella cuelgan las rutas relativas que
+    /// salen por la terminal. SwiftTerm, sin esto, las busca en la carpeta de trabajo de la app.
+    var sessionDirectory: String?
+
+    /// Lo último que dijo la shell de su carpeta (OSC 7). zsh no lo dice con `TERM_PROGRAM=Taller`
+    /// salvo que el usuario lo configure; fish y algunos prompts sí.
+    private var shellDirectory: TerminalLink.ShellDirectory = .unknown
+
+    func shellDirectoryReported(_ value: String?) {
+        var buffer = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        let hostName = gethostname(&buffer, buffer.count - 1) == 0 ? String(cString: buffer) : ""
+        let directory = TerminalLink.shellDirectory(reported: value, hostName: hostName)
+        guard directory != shellDirectory else { return }
+        shellDirectory = directory
+        invalidateLocalLinkResolution()
+    }
+
+    /// El fichero o carpeta que nombra `link`, si existe: se busca en la carpeta que dijo la shell
+    /// y luego en la de la sesión. `nil` si no existe o la shell está en otra máquina.
+    private func localFile(for link: String) -> TerminalLink.Resolved? {
+        var bases: [String] = []
+        switch shellDirectory {
+        case .remote: return nil
+        case .local(let directory): bases.append(directory)
+        case .unknown: break
+        }
+        if let sessionDirectory, !bases.contains(sessionDirectory) {
+            bases.append(sessionDirectory)
+        }
+        return TerminalLink.resolve(link, baseDirectories: bases, homeDirectory: NSHomeDirectory()) {
+            FileManager.default.fileExists(atPath: $0)
+        }
+    }
+
+    /// SwiftTerm pregunta aquí por cada ruta que detecta (al pasar el ratón con ⌘ y al hacer
+    /// clic): solo las que existen son enlaces. El resto de su política (no abrir ejecutables,
+    /// `.app`, `.command`…) se sigue aplicando a lo que se devuelve.
+    override func resolveLocalLink(_ link: String, shellDirectory: URL?) -> TerminalLocalLinkResolution {
+        guard let file = localFile(for: link) else { return .blocked }
+        return .file(URL(fileURLWithPath: file.path))
+    }
 
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-        // La política de enlaces de SwiftTerm comprueba el destino y lo abre con NSWorkspace.
-        request.openDefault()
+        // Las URL, los enlaces OSC 8 y lo que venga de otra máquina van por la política de
+        // SwiftTerm, que comprueba el destino y lo abre con NSWorkspace.
+        guard !request.isExplicit, TerminalLink.isLocalPath(request.link), shellDirectory != .remote else {
+            request.openDefault()
+            return
+        }
+        // Una ruta que no existe no es un enlace: el clic no hace nada.
+        guard let file = localFile(for: request.link) else { return }
+        TerminalFileOpener.open(file)
     }
 }
 
