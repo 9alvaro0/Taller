@@ -65,7 +65,7 @@ struct NewSessionPalette: View {
         }
     }
 
-    private static func folderID(_ path: String) -> String { "d:" + path }
+    private nonisolated static func folderID(_ path: String) -> String { "d:" + path }
 
     // MARK: Datos
 
