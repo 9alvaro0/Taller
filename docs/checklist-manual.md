@@ -8,6 +8,26 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] `scripts/install.sh` con Taller abierta: avisa y no toca la app instalada.
 - [ ] Con Taller cerrada: instala, dice dónde (`/Applications` o `~/Applications`) y la versión, y esa app arranca.
 - [ ] Tras arrancarla, `~/Library/Application Support/Taller/claude-settings.json` apunta al `taller-hook` de la app instalada.
+- [ ] Con el certificado (`scripts/crear-certificado.sh`), `install.sh` dice *Firmando con "Taller (firma local)"…* y `codesign -dr - /Applications/Taller.app` muestra `certificate leaf = H"…"`, no un `cdhash`.
+- [ ] Tras instalar otra vez, macOS no vuelve a pedir el permiso de Spotify o Música (solo la primera vez con la firma nueva).
+
+## Permisos desde fuera de la terminal
+
+- [ ] Claude Code pide permiso para un `Bash` (p. ej. `git push --dry-run`): la fila enseña `Bash · git push…` con *Permitir* y *Denegar*.
+- [ ] *Permitir* en la fila: el diálogo de Claude Code elige "Yes" (solo esta vez), la herramienta se ejecuta y los botones desaparecen.
+- [ ] *Denegar*: el diálogo se cierra con "No" y Claude Code pide qué hacer en su lugar.
+- [ ] Con Taller en segundo plano, el aviso del sistema trae *Permitir* y *Denegar* (en *Opciones* o al pasar el ratón) y responden sin traer la ventana delante.
+- [ ] Contestar en la terminal quita los botones de la fila y retira el aviso del Centro de Notificaciones.
+- [ ] Aprobar un plan (modo plan) o una pregunta de Claude Code no saca botones.
+- [ ] Con dos herramientas a la vez (p. ej. un subagente), la fila enseña el texto de Claude Code y no un comando.
+
+## Ficheros e imágenes en la terminal
+
+- [ ] Arrastrar un fichero de Finder escribe su ruta; con espacios, entre comillas.
+- [ ] ⌘C en Finder y ⌘V en la terminal pega la ruta, no solo el nombre.
+- [ ] Captura al portapapeles (⌃⇧⌘4) y ⌘V: pega `/var/folders/…/Taller/imagenes/imagen-….png` y Claude Code lo adjunta como imagen.
+- [ ] Arrastrar la miniatura de una captura o una imagen desde Safari hace lo mismo.
+- [ ] ⌘V con texto normal sigue pegando el texto.
 
 ## Sesiones y estado
 
