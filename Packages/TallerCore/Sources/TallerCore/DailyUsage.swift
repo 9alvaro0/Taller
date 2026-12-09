@@ -26,13 +26,17 @@ public struct DailyUsage: Equatable, Sendable {
 
 /// Recorre los transcripts de Claude Code (`~/.claude/projects/**/*.jsonl`) y suma el `usage` de
 /// los mensajes del asistente de hoy, una vez por `message.id`, subagentes incluidos. Solo lee
-/// los ficheros modificados hoy y, de cada uno, solo lo añadido desde la última vez. Nunca escribe.
+/// los ficheros modificados hoy y, de cada uno, solo lo añadido desde la última vez, a trozos
+/// (`ChunkedLineReader`) para no cargar en memoria un transcript grande. Nunca escribe.
 public struct DailyUsageScanner: Sendable {
     public let root: URL
     private var day: Date?
+    /// Por fichero, fin de la última línea completa leída: una línea a medias se relee luego.
     private var offsets: [String: UInt64] = [:]
-    /// Bytes de una línea aún sin terminar al final de cada fichero.
-    private var pending: [String: Data] = [:]
+    /// Por fichero, tamaño en la última lectura (para saber si ha crecido o se reescribió).
+    private var seenSizes: [String: UInt64] = [:]
+    /// Tamaño de trozo; solo se cambia en los tests.
+    let chunkSize: Int
     private var messages: [String: (project: String, usage: TokenUsage)] = [:]
 
     public static var defaultRoot: URL {
@@ -40,13 +44,18 @@ public struct DailyUsageScanner: Sendable {
     }
 
     public init(root: URL = DailyUsageScanner.defaultRoot) {
+        self.init(root: root, chunkSize: ChunkedLineReader.defaultChunkSize)
+    }
+
+    init(root: URL, chunkSize: Int) {
         self.root = root
+        self.chunkSize = chunkSize
     }
 
     public mutating func update(now: Date = Date(), calendar: Calendar = .current) -> DailyUsage {
         let start = calendar.startOfDay(for: now)
         if day != start {
-            self = DailyUsageScanner(root: root)
+            self = DailyUsageScanner(root: root, chunkSize: chunkSize)
             day = start
         }
         for url in Self.files(in: root, modifiedSince: start) {
@@ -79,29 +88,29 @@ public struct DailyUsageScanner: Sendable {
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         var offset = offsets[path] ?? 0
-        if size < offset {
+        var seen = seenSizes[path] ?? 0
+        if size < seen {
             // Reescrito: se relee entero; los ids ya vistos no suman dos veces.
             offset = 0
-            pending[path] = nil
+            seen = 0
         }
-        guard size > offset else { return }
-        try? handle.seek(toOffset: offset)
-        let chunk = (try? handle.read(upToCount: Int(size - offset))) ?? Data()
-        offsets[path] = offset + UInt64(chunk.count)
-
-        let data = (pending[path] ?? Data()) + chunk
-        guard let lastNewline = data.lastIndex(of: UInt8(ascii: "\n")) else {
-            pending[path] = data
-            return
-        }
-        pending[path] = Data(data[data.index(after: lastNewline)...])
-        for line in data[..<lastNewline].split(separator: UInt8(ascii: "\n")) {
-            guard let (id, message) = Self.parse(Data(line), since: start) else { continue }
+        guard size > seen else { return }
+        let result = ChunkedLineReader.read(handle, from: offset, to: size, chunkSize: chunkSize,
+                                            filter: Self.lineFilter) { line in
+            guard let (id, message) = Self.parse(line, since: start) else { return }
             messages[id] = message
         }
+        offsets[path] = result.lineEnd
+        seenSizes[path] = result.scannedEnd
     }
 
     private static let usageMarker = Data(#""usage""#.utf8)
+    private static let assistantMarker = Data(#""assistant""#.utf8)
+
+    /// Líneas que `parse` puede aceptar: exige el texto `"usage"` y `type == "assistant"`, que en
+    /// el fichero es la cadena `"assistant"` o, en teoría, alguna letra como escape `\u00XX`.
+    static let lineFilter = ChunkedLineReader.Filter(groups:
+        [[usageMarker, assistantMarker]] + ChunkedLineReader.Filter.escapedLetters.map { [usageMarker, $0] })
 
     static func parse(_ line: Data, since start: Date) -> (String, (project: String, usage: TokenUsage))? {
         // Filtro barato: la mayoría de líneas no son mensajes con `usage`.
