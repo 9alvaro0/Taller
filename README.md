@@ -93,6 +93,9 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
   `ACME2-feat-login`), con la rama nueva desde la actual si no existe, y abre una sesión en él
   con los mismos argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
   hace `git worktree remove` (git se niega si hay cambios sin commitear; la rama se conserva).
+- **Historial de la terminal** (Ajustes): cada terminal guarda 10.000 líneas para subir a leer y
+  buscar con ⌘F (1.000, 5.000, 10.000 o 50.000). Se aplica sin reabrir; al reducirlo se pierden
+  las más antiguas.
 - **Apariencia** (Ajustes): oscura (por defecto), clara o la del sistema.
 - **Registro de errores**: `~/Library/Application Support/Taller/taller.log` (Ajustes › Mostrar en
   Finder). Solo local; rota a `taller.log.1` al pasar de 512 KB.
