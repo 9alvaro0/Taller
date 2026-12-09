@@ -124,8 +124,12 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   fila de la sesión dice qué pide (`Bash · git push`) y trae *Permitir* y *Denegar*; el aviso del
   sistema, los mismos botones. Taller escribe en la terminal lo que pulsarías tú: ↵ (la opción
   "Yes" del diálogo, solo esta vez) o Esc ("No"). Cada botón responde solo a su petición: si ya la
-  contestaste en la terminal o llegó otra, no hace nada, y el aviso se retira solo. Para "Yes, and
-  don't ask again" hay que ir a la terminal.
+  contestaste en la terminal o llegó otra, no hace nada, y el aviso se retira solo. El comando
+  solo se enseña si no hay duda de que es el que pide permiso (con varias herramientas a la vez,
+  sale el texto de Claude Code). Sin botones, y hay que ir a la terminal: para "Yes, and don't ask
+  again", para aprobar un plan o responder una pregunta (ahí ↵ haría otra cosa) y si pulsaste una
+  tecla en la terminal desde que empezó la herramienta (el aviso podría ser de un diálogo ya
+  contestado).
 - **Compactando**: mientras Claude Code compacta la conversación (`/compact` o automático), la
   sesión lo dice en vez de "Pensando", y el % de contexto se actualiza al terminar.
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.

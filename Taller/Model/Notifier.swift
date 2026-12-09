@@ -17,6 +17,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Se llama al pulsar un aviso para seleccionar la sesión.
     var onOpenSession: ((UUID) -> Void)?
+    /// Ids de avisos de permiso ya retirados (crece poco: uno por permiso respondido).
+    private var withdrawn: Set<String> = []
     /// Se llama al pulsar Permitir o Denegar en un aviso de permiso: sesión y petición.
     var onAnswerPermission: ((PermissionAnswer, UUID, UUID) -> Void)?
 
@@ -35,6 +37,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Quita el aviso de un permiso que ya no está pendiente.
     func withdrawPermission(_ requestID: UUID) {
+        // Si su aviso aún se está publicando (va en un Task), se quita al terminar.
+        withdrawn.insert(requestID.uuidString)
         let center = UNUserNotificationCenter.current()
         center.removeDeliveredNotifications(withIdentifiers: [requestID.uuidString])
         center.removePendingNotificationRequests(withIdentifiers: [requestID.uuidString])
@@ -86,6 +90,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     return
                 }
                 try await center.add(request)
+                // El permiso se contestó mientras se publicaba: no se deja un aviso huérfano.
+                if withdrawn.contains(request.identifier) {
+                    center.removeDeliveredNotifications(withIdentifiers: [request.identifier])
+                }
             } catch {
                 AppLog.error("No se pudo enviar la notificación: \(error.localizedDescription)", category: "Notifier")
             }

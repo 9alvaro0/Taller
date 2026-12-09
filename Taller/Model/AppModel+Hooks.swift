@@ -33,14 +33,31 @@ extension AppModel {
         let id = s.id
         // Antes de `setStatus`: el aviso del sistema ya sale con los botones del permiso.
         switch event {
+        case .preToolUse(let tool, let activity):
+            s.lastTool = (tool, activity)
+            s.toolsInFlight += 1
+            s.answeredSinceToolStart = false
+        case .postToolUse:
+            s.toolsInFlight = max(0, s.toolsInFlight - 1)
         case .permissionPrompt(let message):
-            setPendingPermission(s, PendingPermission.from(previous: s.status, message: message))
-        case .notification(_, isIdleReminder: false), .stopFailure:
+            setPendingPermission(s, PendingPermission.from(
+                message: message, lastTool: s.lastTool, toolsInFlight: s.toolsInFlight,
+                answeredSinceToolStart: s.answeredSinceToolStart
+            ))
+        case .notification(_, isIdleReminder: false):
             setPendingPermission(s, nil)
+        case .userPromptSubmit, .stop, .stopFailure, .sessionStart, .processExited:
+            // Turno nuevo o terminado: no queda ninguna herramienta en curso.
+            s.lastTool = nil
+            s.toolsInFlight = 0
+            if case .stopFailure = event { setPendingPermission(s, nil) }
         default:
             break
         }
         setStatus(s, s.status.reduce(event, now: Date()))
+        // Si el estado no ha pasado a esperar (p. ej. Claude Code ya había salido), `setStatus`
+        // no ha cambiado nada y el permiso no se puede contestar: sin botones.
+        if case .waiting = s.status {} else { setPendingPermission(s, nil) }
         if let path = TranscriptUsageReader.transcriptPath(fromHookPayload: envelope.payload),
            s.usageReader?.path != path {
             // Otra conversación (sesión nueva, `/clear`, `--resume` de otra): se empieza de cero.

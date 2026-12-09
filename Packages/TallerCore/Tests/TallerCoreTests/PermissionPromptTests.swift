@@ -12,17 +12,47 @@ import Testing
         #expect(SessionStatus.claudeExited.reduce(.permissionPrompt(message: "m"), now: t0) == .claudeExited)
     }
 
-    @Test func tomaLaActividadDeLaHerramientaQueEstabaEnCurso() {
-        let p = PendingPermission.from(previous: .working(since: t0, activity: "Bash · git push"), message: "m")
-        #expect(p.activity == "Bash · git push")
-        #expect(p.summary == "Bash · git push")
+    let bash = "Claude needs your permission to use Bash"
+
+    private func pending(
+        _ message: String, last: (String, String)? = ("Bash", "Bash · git push"),
+        inFlight: Int = 1, answered: Bool = false
+    ) -> PendingPermission? {
+        PendingPermission.from(message: message, lastTool: last.map { (tool: $0.0, activity: $0.1) },
+                               toolsInFlight: inFlight, answeredSinceToolStart: answered)
     }
 
-    @Test func sinHerramientaEnCursoSeQuedaConElMensaje() {
-        let thinking = PendingPermission.from(previous: .working(since: t0, activity: "Pensando"), message: "m")
-        #expect(thinking.activity == nil)
-        #expect(thinking.summary == "m")
-        #expect(PendingPermission.from(previous: .idle(since: t0), message: "m").activity == nil)
+    @Test func conUnaSolaHerramientaQueCoincideEnseñaSuActividad() {
+        let p = pending(bash)
+        #expect(p?.activity == "Bash · git push")
+        #expect(p?.summary == "Bash · git push")
+        // Sin nombre en el aviso (otro texto) también vale si solo hay una en curso.
+        #expect(pending("needs your permission")?.activity == "Bash · git push")
+    }
+
+    @Test func siHayDudaSobreQueHerramientaEsSoloEnseñaElMensaje() {
+        // Varias en paralelo: la última podría no ser la que pide permiso.
+        #expect(pending(bash, inFlight: 2)?.activity == nil)
+        #expect(pending(bash, inFlight: 2)?.summary == bash)
+        // El aviso nombra otra herramienta.
+        #expect(pending(bash, last: ("Edit", "Editando A.swift"))?.activity == nil)
+        // No se sabe cuál es.
+        #expect(pending(bash, last: nil)?.activity == nil)
+    }
+
+    @Test func siYaSeContestoEnLaTerminalNoHayBotones() {
+        #expect(pending(bash, answered: true) == nil)
+    }
+
+    @Test func elPlanYLasPreguntasSeContestanEnLaTerminal() {
+        #expect(pending("Claude needs your permission to use ExitPlanMode", last: nil) == nil)
+        #expect(pending(bash, last: ("AskUserQuestion", "AskUserQuestion")) == nil)
+    }
+
+    @Test func leeElNombreDeLaHerramientaDelAviso() {
+        #expect(PendingPermission.toolName(in: bash) == "Bash")
+        #expect(PendingPermission.toolName(in: "Claude needs your permission to use mcp__gh__create_pr.") == "mcp__gh__create_pr")
+        #expect(PendingPermission.toolName(in: "otra cosa") == nil)
     }
 
     @Test func lasTeclasSonIntroParaPermitirYEscParaDenegar() {

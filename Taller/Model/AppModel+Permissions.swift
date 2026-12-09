@@ -21,6 +21,7 @@ extension AppModel {
               PermissionAnswer.canAnswer(requestID: requestID, pending: s.pendingPermission, status: s.status)
         else { return }
         terminal.send(text: answer.keystrokes)
+        s.answeredSinceToolStart = true
         // Como si se hubiera pulsado la tecla: deja de esperar y quita botones y aviso. El
         // siguiente evento real (PostToolUse, Stop…) pone el estado correcto.
         setStatus(s, s.status.keypress(now: Date()))

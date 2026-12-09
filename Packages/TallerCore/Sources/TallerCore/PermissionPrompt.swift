@@ -16,15 +16,43 @@ public struct PendingPermission: Equatable, Sendable {
         self.message = message
     }
 
-    /// Nace al llegar el aviso de permiso. `previous` es el estado justo antes: si Claude estaba
-    /// con una herramienta, su actividad dice qué pide.
-    public static func from(previous: SessionStatus, message: String, id: UUID = UUID()) -> PendingPermission {
+    /// Herramientas cuyo diálogo no es "Yes / No" de una sola vez: en el del plan (`ExitPlanMode`)
+    /// ↵ cambiaría el modo de permisos, y en el de preguntas elegiría la primera respuesta. Esas
+    /// se contestan en la terminal.
+    public static let excludedTools: Set<String> = ["ExitPlanMode", "AskUserQuestion"]
+
+    /// Nace al llegar el aviso de permiso; `nil` si no se puede ofrecer responder desde fuera:
+    /// - `answeredSinceToolStart`: el usuario ya pulsó una tecla en la terminal desde la última
+    ///   herramienta. Los hooks llegan con retraso: este aviso puede ser de un diálogo que ya
+    ///   contestó, y ↵ o Esc caerían en otra cosa. Mejor sin botones que con botones de más.
+    /// - La herramienta es una de `excludedTools`.
+    ///
+    /// La actividad (`Bash · git push`) solo se enseña si no hay duda de que es la que pide
+    /// permiso: una sola herramienta en curso y es la que nombra el aviso. Con varias en
+    /// paralelo podría ser otra, y es justo lo que se mira para decidir.
+    public static func from(
+        message: String,
+        lastTool: (tool: String, activity: String)?,
+        toolsInFlight: Int,
+        answeredSinceToolStart: Bool,
+        id: UUID = UUID()
+    ) -> PendingPermission? {
+        guard !answeredSinceToolStart else { return nil }
+        let named = toolName(in: message)
+        if let named, excludedTools.contains(named) { return nil }
+        if let tool = lastTool?.tool, excludedTools.contains(tool) { return nil }
         var activity: String?
-        if case .working(_, let current) = previous, current != SessionStatus.thinking,
-           current != SessionStatus.compacting {
-            activity = current
+        if let lastTool, toolsInFlight == 1, named == nil || named == lastTool.tool {
+            activity = lastTool.activity
         }
         return PendingPermission(id: id, activity: activity, message: message)
+    }
+
+    /// "Claude needs your permission to use Bash" → "Bash". `nil` si el texto es otro.
+    static func toolName(in message: String) -> String? {
+        guard let range = message.range(of: "permission to use ") else { return nil }
+        let name = message[range.upperBound...].prefix { !$0.isWhitespace && $0 != "." }
+        return name.isEmpty ? nil : String(name)
     }
 
     /// Una línea para la fila y el aviso: la actividad o, sin ella, el mensaje.

@@ -317,6 +317,8 @@ final class AppModel {
         )
         terminal.onKeypress = { [weak self, weak s] in
             guard let s else { return }
+            // Un aviso de permiso que llegue después puede ser de un diálogo ya contestado.
+            s.answeredSinceToolStart = true
             self?.setStatus(s, s.status.keypress(now: Date()))
         }
         terminal.onProcessExit = { [weak self] in
