@@ -15,10 +15,15 @@ taller_sign_name="${TALLER_SIGN_IDENTITY:-Taller (firma local)}"
 
 # ¿Hay en los llaveros un certificado de firma de código con ese nombre y su clave privada?
 # Sin `-v`: es autofirmado y macOS no lo da por "válido", pero sirve para firmar.
+#
+# Las comprobaciones guardan la salida antes de buscar en ella: con `cmd | grep -q` y
+# `set -o pipefail` (install.sh, release.sh), grep sale al encontrar la línea, `cmd` recibe
+# SIGPIPE y la tubería cuenta como fallo aunque lo buscado esté.
 taller_has_sign_identity() {
     # TALLER_KEYCHAIN: buscar solo en ese llavero (para probar sin tocar el de inicio de sesión).
-    security find-identity -p codesigning ${TALLER_KEYCHAIN:+"$TALLER_KEYCHAIN"} 2>/dev/null \
-        | grep -qF "\"$taller_sign_name\""
+    local identities
+    identities=$(security find-identity -p codesigning ${TALLER_KEYCHAIN:+"$TALLER_KEYCHAIN"} 2>/dev/null || true)
+    [[ "$identities" == *"\"$taller_sign_name\""* ]]
 }
 
 # Vuelve a firmar la app $1 con el certificado: primero lo de dentro (Sparkle, taller-hook) y
@@ -36,5 +41,7 @@ taller_sign_app() {
 
 # ¿La app $1 está firmada con el certificado y no ad-hoc?
 taller_signed_with_identity() {
-    codesign -dvv "$1" 2>&1 | grep -qF "Authority=$taller_sign_name"
+    local details
+    details=$(codesign -dvv "$1" 2>&1 || true)
+    [[ "$details" == *"Authority=$taller_sign_name"* ]]
 }
