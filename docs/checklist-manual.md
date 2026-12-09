@@ -36,8 +36,8 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 ## Terminal
 
 - [ ] ⌘F busca en el scrollback: ↵ y ⌘G más arriba, ⇧↵ y ⌘⇧G más abajo, esc cierra.
-- [ ] ⌘+ ⌘− ⌘0 cambian el tamaño del texto en todas las terminales.
-- [ ] "Usar ⌥ como Meta" (Ajustes) se aplica sin reabrir.
+- [ ] ⌘+ ⌘− ⌘0 cambian el tamaño del texto en todas las terminales, también en una shell de ⌘J ya abierta.
+- [ ] "Usar ⌥ como Meta" (Ajustes) se aplica sin reabrir, también en una shell de ⌘J ya abierta.
 - [ ] ⌘D divide la pantalla; ⌘[ ⌘] y ⌘⌥← ⌘⌥→ cambian de panel.
 - [ ] ⌘J abre una shell debajo de Claude Code en la carpeta de la sesión.
 - [ ] Un clic en cada terminal le da el teclado.

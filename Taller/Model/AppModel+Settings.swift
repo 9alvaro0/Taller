@@ -12,6 +12,12 @@ extension AppModel {
         }
     }
 
+    /// Las terminales lanzadas de todas las sesiones: la de Claude Code y la shell auxiliar (⌘J),
+    /// también la que está oculta.
+    private var liveTerminals: [TerminalSession] {
+        sessions.flatMap { [$0.terminal, $0.auxTerminal].compactMap { $0 } }
+    }
+
     /// "Usar ⌥ como Meta" y el tamaño de letra, en todas las terminales vivas, y la apariencia
     /// (las terminales la siguen solas al cambiar la de la ventana).
     private func applyTerminalSettings() {
@@ -19,12 +25,12 @@ extension AppModel {
         let on = TerminalSession.optionAsMetaEnabled
         if on != optionAsMeta {
             optionAsMeta = on
-            sessions.forEach { $0.terminal?.setOptionAsMeta(on) }
+            liveTerminals.forEach { $0.setOptionAsMeta(on) }
         }
         let size = TerminalSession.fontSize
         if size != fontSize {
             fontSize = size
-            sessions.forEach { $0.terminal?.setFontSize(size) }
+            liveTerminals.forEach { $0.setFontSize(size) }
         }
     }
 }
