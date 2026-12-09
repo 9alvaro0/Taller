@@ -38,7 +38,7 @@ quede presentable y que una PR de fuera se pueda revisar y mergear con garantía
 
 - `.github/workflows/ci.yml`: en `pull_request` y en `push` a `main`. Un job `test`
   (`swift test --package-path Packages/TallerCore`) y un job `build` (`brew install xcodegen`,
-  `xcodegen generate`, `xcodebuild -scheme Taller build` en Debug, sin firma). Runner `macos-15`
+  `xcodegen generate`, `xcodebuild -scheme Taller build` en Debug, sin firma). Runner `macos-26`
   con el Xcode más reciente que traiga (Swift 6). Permisos `contents: read`, cancelación de
   ejecuciones antiguas de la misma PR.
 - `.github/pull_request_template.md`: Por qué / Cambio / Verificación, el formato que ya usa

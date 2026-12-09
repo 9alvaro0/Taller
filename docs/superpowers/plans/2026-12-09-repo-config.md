@@ -6,7 +6,7 @@
 
 **Architecture:** Ficheros de configuración bajo `.github/` más `CONTRIBUTING.md` y un retoque al README, todo en la rama `chore/repo-config`. Los ajustes de GitHub se aplican con `gh` después de que el CI haya corrido en verde.
 
-**Tech Stack:** GitHub Actions (runner `macos-15`), XcodeGen, `xcodebuild`, SwiftPM, `gh`.
+**Tech Stack:** GitHub Actions (runner `macos-26`), XcodeGen, `xcodebuild`, SwiftPM, `gh`.
 
 **Spec:** `docs/superpowers/specs/2026-12-09-repo-config-design.md`
 
@@ -33,7 +33,7 @@
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1:** Escribir el workflow `CI`: disparadores `pull_request` y `push` a `main`; `permissions: contents: read`; `concurrency` por `github.workflow` + `github.ref` con `cancel-in-progress` solo en PRs; job `test` (`swift test --package-path Packages/TallerCore`) y job `build` (`brew install xcodegen`, `xcodegen generate`, `xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Debug build`), ambos en `macos-15`, sin filtros `paths`.
+- [ ] **Step 1:** Escribir el workflow `CI`: disparadores `pull_request` y `push` a `main`; `permissions: contents: read`; `concurrency` por `github.workflow` + `github.ref` con `cancel-in-progress` solo en PRs; job `test` (`swift test --package-path Packages/TallerCore`) y job `build` (`brew install xcodegen`, `xcodegen generate`, `xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Debug build`), ambos en `macos-26`, sin filtros `paths`.
 - [ ] **Step 2:** Verificar en local: `swift test --package-path Packages/TallerCore` pasa y `xcodegen generate && xcodebuild … build` termina con `BUILD SUCCEEDED`.
 - [ ] **Step 3:** Commit `ci: tests de TallerCore y compilación de la app en cada PR`.
 
