@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(TerminalSession.optionAsMetaKey) private var optionAsMeta = false
     @AppStorage(Theme.appearanceKey) private var appearance = Theme.Appearance.dark.rawValue
     @AppStorage(TerminalSession.fontSizeKey) private var fontSize = Double(TerminalSession.defaultFontSize)
+    @AppStorage(TerminalScrollback.key) private var scrollback = TerminalScrollback.defaultLines
     @AppStorage(SessionModel.contextWindowKey) private var contextWindow = ContextGauge.standardWindow
     @AppStorage(QuickPrompts.key) private var quickPrompts = ""
     @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
@@ -33,8 +34,13 @@ struct SettingsView: View {
                 Stepper(value: $fontSize, in: Double(TerminalSession.fontSizeRange.lowerBound)...Double(TerminalSession.fontSizeRange.upperBound), step: 1) {
                     LabeledContent("Tamaño del texto", value: fontSize.formatted(.number.precision(.fractionLength(0...1))) + " pt")
                 }
+                Picker("Historial de la terminal", selection: $scrollback) {
+                    ForEach(TerminalScrollback.options, id: \.self) { lines in
+                        Text(TerminalScrollback.title(for: lines)).tag(lines)
+                    }
+                }
             } footer: {
-                Text("También con ⌘+, ⌘− y ⌘0. En apariencia clara, `/theme` dentro de Claude Code elige sus colores.")
+                Text("El tamaño del texto, también con ⌘+, ⌘− y ⌘0. El historial es lo que se puede subir a leer y buscar con ⌘F en cada terminal; al reducirlo se pierden las líneas más antiguas. En apariencia clara, `/theme` dentro de Claude Code elige sus colores.")
                     .foregroundStyle(.secondary)
             }
 

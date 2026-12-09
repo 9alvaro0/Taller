@@ -50,6 +50,17 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         terminalView.font = Self.terminalFont(size: size)
     }
 
+    /// Líneas de historial de las terminales (Ajustes). Ver `TerminalScrollback`.
+    static var scrollbackLines: Int {
+        TerminalScrollback.resolve(stored: UserDefaults.standard.object(forKey: TerminalScrollback.key) as? Int)
+    }
+
+    /// Cambia el tamaño del historial sin reiniciar la terminal. Al reducirlo se pierden las
+    /// líneas más antiguas que ya no caben.
+    func setScrollback(_ lines: Int) {
+        terminalView.changeScrollback(lines)
+    }
+
     // MARK: Buscar (⌘F)
 
     private static func searchOptions(_ term: String) -> SearchOptions {
@@ -103,6 +114,7 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
         terminalView.optionAsMetaKey = Self.optionAsMetaEnabled
         terminalView.font = Self.terminalFont()
         terminalView.applyColors()
+        terminalView.changeScrollback(Self.scrollbackLines)
         terminalView.processDelegate = self
     }
 
