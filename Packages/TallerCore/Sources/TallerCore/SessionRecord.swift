@@ -43,14 +43,20 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     /// arranque de la sesión. `$((…))` (aritmética) empieza por `$(` y cae con él. Sí se admite
     /// la expansión de variables (`"$HOME/x"`, `"${VAR}"`), las formas escapadas (`\$(`,
     /// `` \` ``) y cualquier cosa entre comillas simples, que es literal.
+    ///
+    /// Dos formas más engañarían a este recorrido y tampoco se admiten: `$'…'` fuera de
+    /// comillas (ahí `\'` sí escapa, así que la comilla no cierra donde aquí se cree y lo que
+    /// sigue quedaría fuera) y `${(…)…}` dentro de comillas dobles (los flags de zsh, como
+    /// `(e)`, vuelven a evaluar el texto aunque el `$(` vaya escapado).
     public static func argumentsProblem(_ raw: String?) -> String? {
         guard let args = cleanArguments(raw) else { return nil }
         var quote: Character?
         var escaped = false
-        // Si el carácter anterior, dentro de comillas dobles, fue un `$` sin escapar.
+        // Si el carácter anterior fue un `$` sin escapar, y si los dos anteriores fueron `${`.
         var dollar = false
+        var dollarBrace = false
         for c in args {
-            if escaped { escaped = false; continue }
+            if escaped { escaped = false; dollar = false; dollarBrace = false; continue }
             switch quote {
             case "'":
                 if c == "'" { quote = nil }
@@ -59,20 +65,23 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
                     escaped = true
                 } else if c == "\"" {
                     quote = nil
-                } else if c == "`" || (c == "(" && dollar) {
-                    let found = c == "`" ? "`" : "$("
+                } else if c == "`" || (c == "(" && (dollar || dollarBrace)) {
+                    let found = c == "`" ? "`" : (dollar ? "$(" : "${(")
                     return "No se admite «\(found)» dentro de comillas dobles: ejecutaría una orden en cada arranque."
                 }
-                dollar = c == "$"
             default:
                 switch c {
                 case "\\": escaped = true
+                case "'" where dollar:
+                    return "No se admite «$'» fuera de comillas: podría cortar la orden de arranque."
                 case "'", "\"": quote = c
                 case ";", "&", "|", "#", "<", ">", "(", ")", "`":
                     return "No se admite «\(c)» fuera de comillas: cortaría la orden de arranque."
                 default: break
                 }
             }
+            dollarBrace = dollar && c == "{"
+            dollar = c == "$"
         }
         if quote != nil { return "Falta cerrar una comilla." }
         if escaped { return "No puede terminar en «\\»." }

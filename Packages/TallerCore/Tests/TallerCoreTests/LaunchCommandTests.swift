@@ -79,6 +79,10 @@ import Testing
         #"--append-system-prompt "usa \`date\`""#,
         // Un `$` que no va pegado al paréntesis, y paréntesis sueltos.
         #"--append-system-prompt "5$ (aprox.) o $ (dólar)""#,
+        // `$'` solo es especial fuera de comillas y sin escapar.
+        #"--append-system-prompt "vale 5$'" --x \$'a' --y 'b$'"#,
+        // Una llave que no abre flags de zsh.
+        #"--append-system-prompt "${X}(nota) y ${X:-a(b)}""#,
     ])
     func argumentosValidos(_ args: String) {
         #expect(SessionRecord.argumentsProblem(args) == nil)
@@ -95,6 +99,9 @@ import Testing
         "--append-system-prompt 'sin cerrar",
         #"--x "sin cerrar"#,
         #"--x \"#,
+        // `$'…'`: dentro, `\'` escapa y la comilla no cierra donde parece.
+        #"--x $'a'"#,
+        #"--x $'\'';echo X;: '$'\'''"#,
     ])
     func argumentosQueRompenLaOrden(_ args: String) {
         #expect(SessionRecord.argumentsProblem(args) != nil)
@@ -112,6 +119,9 @@ import Testing
         #"--append-system-prompt "\\$(date)""#,
         // En el segundo tramo entrecomillado, tras uno válido.
         #"--model "opus" --append-system-prompt "x $(date)""#,
+        // Flags de zsh: `(e)` vuelve a evaluar el texto aunque el `$(` vaya escapado.
+        #"--append-system-prompt "${(e):-\$(date)}""#,
+        #"--append-system-prompt "${(e)X}""#,
     ])
     func sustitucionDeOrdenesEntreComillasDobles(_ args: String) {
         let problem = SessionRecord.argumentsProblem(args)
@@ -123,11 +133,17 @@ import Testing
             == "No se admite «$(» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
         #expect(SessionRecord.argumentsProblem(#"--x "`date`""#)
             == "No se admite «`» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
+        #expect(SessionRecord.argumentsProblem(#"--x "${(e)X}""#)
+            == "No se admite «${(» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
+        #expect(SessionRecord.argumentsProblem(#"--x $'a'"#)
+            == "No se admite «$'» fuera de comillas: podría cortar la orden de arranque.")
     }
 
     @Test(arguments: [
         #"--append-system-prompt "$(date)""#,
         #"--append-system-prompt "`date`""#,
+        #"--append-system-prompt "${(e):-\$(date)}""#,
+        #"--x $'\'';echo X;: '$'\'''"#,
     ])
     func sustitucionDeOrdenesSeOmiteAlLanzar(_ args: String) {
         let nuevo = SessionRecord(path: "/tmp/a", claudeArguments: args)
