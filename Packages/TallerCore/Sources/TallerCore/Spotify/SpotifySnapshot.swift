@@ -41,7 +41,8 @@ public struct SpotifySnapshot: Equatable, Sendable {
         self.track = track
     }
 
-    public static func parse(_ raw: String) -> SpotifySnapshot? {
+    /// `durationInMilliseconds`: Spotify da la duración en milisegundos; Música, en segundos.
+    public static func parse(_ raw: String, durationInMilliseconds: Bool = true) -> SpotifySnapshot? {
         let trimmed = raw.trimmingCharacters(in: .newlines)
         let fields = trimmed.split(separator: separator, omittingEmptySubsequences: false).map(String.init)
         guard fields.count >= 2, let position = number(fields[1]) else { return nil }
@@ -55,10 +56,10 @@ public struct SpotifySnapshot: Equatable, Sendable {
         if state == .stopped && fields.count < 8 {
             return SpotifySnapshot(state: .stopped, position: position, track: nil)
         }
-        guard fields.count >= 8, let durationMs = number(fields[6]) else { return nil }
+        guard fields.count >= 8, let rawDuration = number(fields[6]) else { return nil }
         let artwork = fields[7].isEmpty ? nil : URL(string: fields[7])
         let track = TrackInfo(id: fields[2], name: fields[3], artist: fields[4], album: fields[5],
-                              duration: durationMs / 1000, artworkURL: artwork)
+                              duration: durationInMilliseconds ? rawDuration / 1000 : rawDuration, artworkURL: artwork)
         return SpotifySnapshot(state: state, position: position, track: track)
     }
 

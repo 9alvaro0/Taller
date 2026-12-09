@@ -2,28 +2,35 @@ import AppKit
 import CoreServices
 import TallerCore
 
-/// Órdenes que se envían a Spotify.
-enum SpotifyCommand: Sendable {
+/// Órdenes que se envían a la app de música.
+enum MusicCommand: Sendable {
     case playPause, next, previous
     /// Segundos desde el principio de la canción.
     case seek(Double)
 }
 
-/// Puente local con la app de Spotify por Apple Events (`NSAppleScript`).
+/// Puente local con una app de música (Spotify o Apple Music) por Apple Events (`NSAppleScript`).
 ///
 /// Todo el trabajo va en una cola serie propia: `NSAppleScript` no es seguro entre hilos y un
-/// script puede tardar si Spotify está ocupado; la interfaz nunca espera. Antes de cada script se
-/// comprueba que Spotify esté abierto, porque `tell application "Spotify"` lo lanzaría.
-final class SpotifyBridge: @unchecked Sendable {
-    static let bundleID = "com.spotify.client"
+/// script puede tardar si la app está ocupada; la interfaz nunca espera. Antes de cada script se
+/// comprueba que la app esté abierta, porque un `tell` la lanzaría.
+final class MusicBridge: @unchecked Sendable {
+    let service: MusicService
+    private let scripts: MusicScripts
+    private let queue: DispatchQueue
 
-    /// Spotify está abierto ahora mismo (y no cerrándose). Es una primera criba: los scripts de
-    /// `SpotifyScripts` vuelven a comprobarlo en el momento de ejecutarse.
-    static var isRunning: Bool {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains { !$0.isTerminated }
+    init(service: MusicService) {
+        self.service = service
+        scripts = service.scripts
+        queue = DispatchQueue(label: "local.taller.music.\(service.rawValue)", qos: .userInitiated)
     }
 
-    private let queue = DispatchQueue(label: "local.taller.spotify", qos: .userInitiated)
+    /// La app está abierta ahora mismo (y no cerrándose). Es una primera criba: los scripts
+    /// vuelven a comprobarlo en el momento de ejecutarse.
+    var isRunning: Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: service.bundleID).contains { !$0.isTerminated }
+    }
+
     /// Scripts compilados; solo se tocan desde `queue`.
     private var compiled: [String: NSAppleScript] = [:]
 
@@ -33,8 +40,8 @@ final class SpotifyBridge: @unchecked Sendable {
     /// (bloquea la cola hasta que el usuario responde).
     func availability(ask: Bool) async -> PlayerAvailability {
         await run {
-            guard Self.isRunning else { return .notRunning }
-            let target = NSAppleEventDescriptor(bundleIdentifier: Self.bundleID)
+            guard self.isRunning else { return .notRunning }
+            let target = NSAppleEventDescriptor(bundleIdentifier: self.service.bundleID)
             guard let desc = target.aeDesc else { return .notConnected }
             let status = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask)
             switch status {
@@ -43,7 +50,7 @@ final class SpotifyBridge: @unchecked Sendable {
             case OSStatus(errAEEventNotPermitted): return .denied
             case OSStatus(procNotFound): return .notRunning
             default:
-                AppLog.error("Permiso de Automatización: estado \(status)", category: "Spotify")
+                AppLog.error("Permiso de Automatización: estado \(status)", category: "Música")
                 return .notConnected
             }
         }
@@ -54,30 +61,42 @@ final class SpotifyBridge: @unchecked Sendable {
     /// Consulta completa: estado, posición y pista.
     func snapshot() async -> SpotifySnapshot? {
         await run {
-            self.execute(SpotifyScripts.snapshot).flatMap(SpotifySnapshot.parse)
+            self.execute(self.scripts.snapshot)?.stringValue.flatMap {
+                SpotifySnapshot.parse($0, durationInMilliseconds: self.service.durationInMilliseconds)
+            }
         }
     }
 
     /// Solo la posición, en segundos.
     func position() async -> Double? {
         await run {
-            self.execute(SpotifyScripts.position).flatMap(SpotifySnapshot.number)
+            self.execute(self.scripts.position)?.stringValue.flatMap(SpotifySnapshot.number)
+        }
+    }
+
+    /// Bytes de la portada de la pista actual, para los servicios que la dan en local (Apple
+    /// Music). `nil` si el servicio da una URL o la pista no tiene portada.
+    func artworkData() async -> Data? {
+        guard let source = scripts.artwork else { return nil }
+        return await run {
+            guard let data = self.execute(source)?.data, !data.isEmpty else { return nil }
+            return data
         }
     }
 
     // MARK: Órdenes
 
-    func send(_ command: SpotifyCommand) async {
+    func send(_ command: MusicCommand) async {
         let source = switch command {
-        case .playPause: SpotifyScripts.playPause
-        case .next: SpotifyScripts.next
-        case .previous: SpotifyScripts.previous
-        case .seek(let seconds): SpotifyScripts.seek(to: seconds)
+        case .playPause: scripts.playPause
+        case .next: scripts.next
+        case .previous: scripts.previous
+        case .seek(let seconds): scripts.seek(seconds)
         }
         // El de seek cambia con cada valor: no se guarda compilado.
         let cache: Bool
         if case .seek = command { cache = false } else { cache = true }
-        _ = await run { self.execute(source, cache: cache) }
+        await run { _ = self.execute(source, cache: cache) }
     }
 
     // MARK: Privado
@@ -88,11 +107,11 @@ final class SpotifyBridge: @unchecked Sendable {
         }
     }
 
-    /// Solo desde `queue`. Devuelve el texto del resultado, o `nil` si Spotify no está abierto o
+    /// Solo desde `queue`. Devuelve el resultado, o `nil` si la app no está abierta o
     /// el script falla (el fallo se registra, no se muestra).
-    private func execute(_ source: String, cache: Bool = true) -> String? {
+    private func execute(_ source: String, cache: Bool = true) -> NSAppleEventDescriptor? {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard Self.isRunning else { return nil }
+        guard self.isRunning else { return nil }
         let script: NSAppleScript
         if cache, let existing = compiled[source] {
             script = existing
@@ -100,7 +119,7 @@ final class SpotifyBridge: @unchecked Sendable {
             guard let new = NSAppleScript(source: source) else { return nil }
             var compileError: NSDictionary?
             guard new.compileAndReturnError(&compileError) else {
-                AppLog.error("No se pudo compilar el script de Spotify: \(Self.describe(compileError))", category: "Spotify")
+                AppLog.error("No se pudo compilar el script de \(service.displayName): \(Self.describe(compileError))", category: "Música")
                 return nil
             }
             if cache { compiled[source] = new }
@@ -109,10 +128,10 @@ final class SpotifyBridge: @unchecked Sendable {
         var error: NSDictionary?
         let result = script.executeAndReturnError(&error)
         if let error {
-            AppLog.error("Script de Spotify: \(Self.describe(error))", category: "Spotify")
+            AppLog.error("Script de \(service.displayName): \(Self.describe(error))", category: "Música")
             return nil
         }
-        return result.stringValue
+        return result
     }
 
     private static func describe(_ error: NSDictionary?) -> String {

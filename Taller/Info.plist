@@ -19,7 +19,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Taller controla la reproducción de Spotify (reproducir, pausar, cambiar de canción) y muestra lo que suena.</string>
+	<string>Taller controla la reproducción de Spotify o Apple Music (reproducir, pausar, cambiar de canción) y muestra lo que suena.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
