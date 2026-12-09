@@ -52,11 +52,20 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 
 ### Publicar una versión
 
+El trabajo se junta en la rama `release`; `main` es lo publicado. Para sacar una versión se lleva
+`release` a `main` y se publica desde ahí:
+
 ```sh
+git checkout main && git pull
+git merge release
+git push
 scripts/release.sh 1.9
 ```
 
-Desde `main`, limpio y al día: sube la versión en `project.yml`, pasa los tests, compila en Release
+Al terminar, el script deja `release` al nivel de `main` para seguir trabajando sobre la versión
+recién publicada.
+
+`release.sh`, desde `main`, limpio y al día: sube la versión en `project.yml`, pasa los tests, compila en Release
 (universal), firma la actualización y crea la release en GitHub con `Taller.zip` y `appcast.xml`.
 Quien tiene Taller instalada la recibe sola.
 
