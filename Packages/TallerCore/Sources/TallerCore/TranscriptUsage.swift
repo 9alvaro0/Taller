@@ -30,11 +30,20 @@ public struct TokenUsage: Equatable, Sendable {
 ///
 /// Claude Code puede escribir el mismo mensaje (mismo `message.id`) en varias líneas, una por
 /// bloque de contenido, con el mismo `usage`: se cuenta una vez por id (gana la última línea).
+///
+/// Lee a trozos (`ChunkedLineReader`), así que retomar una conversación con un transcript de
+/// cientos de MB no carga el fichero en memoria; solo se decodifican como JSON las líneas que
+/// pasan `lineFilter`.
 public struct TranscriptUsageReader: Sendable {
     public let path: String
+    /// Fin de la última línea completa leída. Una línea que Claude Code esté escribiendo en ese
+    /// momento queda después y se lee entera en la siguiente actualización.
     private var offset: UInt64 = 0
-    /// Bytes de una línea aún sin terminar al final de la última lectura.
-    private var pending = Data()
+    /// Tamaño del fichero en la última lectura: si no ha crecido no hay nada que hacer y, si ha
+    /// encogido, se reescribió.
+    private var seenSize: UInt64 = 0
+    /// Tamaño de trozo; solo se cambia en los tests.
+    let chunkSize: Int
     private var byMessage: [String: TokenUsage] = [:]
     private var order: [String] = []
 
@@ -53,7 +62,12 @@ public struct TranscriptUsageReader: Sendable {
     public private(set) var lastPrompt: String?
 
     public init(path: String) {
+        self.init(path: path, chunkSize: ChunkedLineReader.defaultChunkSize)
+    }
+
+    init(path: String, chunkSize: Int) {
         self.path = path
+        self.chunkSize = chunkSize
     }
 
     /// Lee lo que se haya añadido desde la última vez. Si el fichero ha encogido (se reescribió),
@@ -63,41 +77,31 @@ public struct TranscriptUsageReader: Sendable {
         guard let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
-        if size < offset { self = TranscriptUsageReader(path: path) }
-        guard size > offset else { return true }
-        try? handle.seek(toOffset: offset)
-        let chunk = (try? handle.read(upToCount: Int(size - offset))) ?? Data()
-        offset += UInt64(chunk.count)
-        consume(chunk)
+        if size < seenSize { self = TranscriptUsageReader(path: path, chunkSize: chunkSize) }
+        guard size > seenSize else { return true }
+        let result = ChunkedLineReader.read(handle, from: offset, to: size, chunkSize: chunkSize,
+                                            filter: Self.lineFilter) { consume($0) }
+        offset = result.lineEnd
+        seenSize = result.scannedEnd
+        total = order.reduce(TokenUsage()) { $0 + (byMessage[$1] ?? TokenUsage()) }
+        last = order.last.flatMap { byMessage[$0] }
         return true
     }
 
-    private mutating func consume(_ chunk: Data) {
-        var data = pending + chunk
-        pending = Data()
-        guard let lastNewline = data.lastIndex(of: UInt8(ascii: "\n")) else {
-            pending = data
+    private mutating func consume(_ line: Data) {
+        if let (key, value) = Self.metadata(line) {
+            switch key {
+            case .title: customTitle = value
+            case .aiTitle: aiTitle = value
+            case .lastPrompt: lastPrompt = value
+            }
             return
         }
-        let tail = data[data.index(after: lastNewline)...]
-        pending = Data(tail)
-        data = data[..<lastNewline]
-        for line in data.split(separator: UInt8(ascii: "\n")) {
-            if let (key, value) = Self.metadata(Data(line)) {
-                switch key {
-                case .title: customTitle = value
-                case .aiTitle: aiTitle = value
-                case .lastPrompt: lastPrompt = value
-                }
-                continue
-            }
-            guard let (id, usage) = Self.parse(Data(line)) else { continue }
-            if let model = Self.model(Data(line)) { lastModel = model }
-            if byMessage[id] == nil { order.append(id) }
-            byMessage[id] = usage
-        }
-        total = order.reduce(TokenUsage()) { $0 + (byMessage[$1] ?? TokenUsage()) }
-        last = order.last.flatMap { byMessage[$0] }
+        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              let (id, usage) = Self.parse(json) else { return }
+        if let model = Self.model(json) { lastModel = model }
+        if byMessage[id] == nil { order.append(id) }
+        byMessage[id] = usage
     }
 
     enum Metadata { case title, aiTitle, lastPrompt }
@@ -105,6 +109,18 @@ public struct TranscriptUsageReader: Sendable {
     private static let titleMarker = Data(#""custom-title""#.utf8)
     private static let aiTitleMarker = Data(#""ai-title""#.utf8)
     private static let promptMarker = Data(#""last-prompt""#.utf8)
+    private static let usageMarker = Data(#""usage""#.utf8)
+    private static let assistantMarker = Data(#""assistant""#.utf8)
+
+    /// Líneas que `consume` puede aprovechar; las demás no se copian ni se decodifican.
+    /// - `metadata` solo devuelve algo si la línea lleva uno de sus tres marcadores.
+    /// - `parse` exige `type == "assistant"` y un `message.usage`, así que el texto tiene que
+    ///   llevar las cadenas `"assistant"` y `"usage"`, o bien alguna letra escrita como escape
+    ///   `\u00XX` (`escapedLetters`), que también se deja pasar.
+    /// - `model` solo se mira en las líneas que `parse` acepta.
+    static let lineFilter = ChunkedLineReader.Filter(groups: [
+        [titleMarker], [aiTitleMarker], [promptMarker], [usageMarker, assistantMarker],
+    ] + ChunkedLineReader.Filter.escapedLetters.map { [$0] })
 
     /// Título o último prompt de una línea `custom-title` / `ai-title` / `last-prompt` con texto.
     /// El filtro por bytes evita decodificar como JSON las miles de líneas que no lo son.
@@ -126,18 +142,17 @@ public struct TranscriptUsageReader: Sendable {
         return (kind.0, value)
     }
 
-    /// `(message.id, usage)` de una línea de mensaje del asistente; `nil` para el resto, también
-    /// para los de subagentes (`isSidechain`): no son la conversación principal ni su contexto.
-    static func model(_ line: Data) -> String? {
-        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-              let message = json["message"] as? [String: Any],
+    /// Modelo (`message.model`) de una línea ya decodificada; `nil` si no lo trae o es interno (`<…>`).
+    static func model(_ json: [String: Any]) -> String? {
+        guard let message = json["message"] as? [String: Any],
               let model = message["model"] as? String, !model.isEmpty, !model.hasPrefix("<") else { return nil }
         return model
     }
 
-    static func parse(_ line: Data) -> (String, TokenUsage)? {
-        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-              json["type"] as? String == "assistant",
+    /// `(message.id, usage)` de una línea de mensaje del asistente; `nil` para el resto, también
+    /// para los de subagentes (`isSidechain`): no son la conversación principal ni su contexto.
+    static func parse(_ json: [String: Any]) -> (String, TokenUsage)? {
+        guard json["type"] as? String == "assistant",
               json["isSidechain"] as? Bool != true,
               let message = json["message"] as? [String: Any],
               let usage = message["usage"] as? [String: Any] else { return nil }

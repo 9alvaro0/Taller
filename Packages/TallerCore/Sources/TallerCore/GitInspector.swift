@@ -158,13 +158,6 @@ public enum GitInspector {
         }
     }
 
-    private final class TimeoutFlag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var fired = false
-        func fire() { lock.lock(); fired = true; lock.unlock() }
-        var value: Bool { lock.lock(); defer { lock.unlock() }; return fired }
-    }
-
     /// Entorno para git: sin las variables que redirigen el repo y con salida estable.
     static func makeEnvironment(from base: [String: String]) -> [String: String] {
         var env = base
@@ -197,7 +190,23 @@ public enum GitInspector {
         case timedOut
     }
 
+    /// Margen tras SIGTERM antes de recurrir a SIGKILL.
+    private static let terminateGrace: TimeInterval = 0.5
+    /// Margen tras SIGKILL para que el sistema recoja a git antes de dejar de esperarlo.
+    private static let killGrace: TimeInterval = 1
+    /// Cuánto se sigue leyendo cuando git ya ha terminado pero alguien retiene sus tuberías.
+    ///
+    /// Lo que escribió git ya está en el buffer de la tubería cuando termina y se lee al
+    /// momento; este margen solo cubre a un descendiente que siga escribiendo justo entonces.
+    /// Es corto a propósito: un proceso que git deja en segundo plano (un hook que arranca un
+    /// servicio, por ejemplo) no es parte de la respuesta de git y no debe retener la llamada.
+    private static let drainWindow: TimeInterval = 0.2
+
     /// Ejecuta git y devuelve su salida tal cual (sin recortar: hace falta para `-z`).
+    ///
+    /// Nunca espera más de `timeout` (más los márgenes de terminación): la salida se lee con
+    /// `poll` en este mismo hilo, así que si un descendiente de git hereda las tuberías y las
+    /// mantiene abiertas, la llamada vuelve igualmente con lo recogido hasta entonces.
     static func runGitData(_ arguments: [String], timeout: TimeInterval) -> (result: GitDataResult, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
@@ -209,46 +218,106 @@ public enum GitInspector {
         process.standardError = errorPipe
         process.standardInput = FileHandle.nullDevice
 
-        do { try process.run() } catch { return (.failed, error.localizedDescription) }
+        // Aviso de que git ha terminado: al cerrarse el extremo de escritura, `poll` despierta.
+        // Se cierra en vez de escribir para no arriesgar un SIGPIPE si ya nadie escucha.
+        let exitPipe = Pipe()
+        let exitWriter = exitPipe.fileHandleForWriting
+        let exitFD = exitPipe.fileHandleForReading.fileDescriptor
+        // Que ningún hijo lo herede: si no, un descendiente vivo taparía el aviso.
+        _ = fcntl(exitFD, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(exitWriter.fileDescriptor, F_SETFD, FD_CLOEXEC)
+        process.terminationHandler = { _ in try? exitWriter.close() }
 
-        // stderr en paralelo: si se llenara su tubería, git se quedaría bloqueado.
-        let errorData = ErrorBuffer()
-        let errorDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            errorData.set(errorPipe.fileHandleForReading.readDataToEndOfFile())
-            errorDone.signal()
+        do { try process.run() } catch {
+            process.terminationHandler = nil
+            return (.failed, error.localizedDescription)
         }
 
-        let flag = TimeoutFlag()
-        let killer = DispatchWorkItem {
-            flag.fire()
-            if process.isRunning {
-                process.terminate()
-                // Si git ignora SIGTERM, SIGKILL medio segundo después.
-                let pid = process.processIdentifier
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
-                    if process.isRunning { kill(pid, SIGKILL) }
+        let outHandle = pipe.fileHandleForReading
+        let errHandle = errorPipe.fileHandleForReading
+        // Se cierran aquí pase lo que pase: no quedan descriptores ni hilos a la espera.
+        defer {
+            try? outHandle.close()
+            try? errHandle.close()
+            try? exitPipe.fileHandleForReading.close()
+        }
+        for fd in [outHandle.fileDescriptor, errHandle.fileDescriptor] {
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        }
+
+        func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+        let deadline = now() + timeout
+        var out = Data()
+        var err = Data()
+        var outOpen = true
+        var errOpen = true
+        var exitedAt: TimeInterval?      // git ha terminado
+        var terminatedAt: TimeInterval?  // se le envió SIGTERM por exceder el tiempo
+        var killed = false
+
+        while true {
+            let t = now()
+            let wake: TimeInterval
+            if let exitedAt {
+                // git ya terminó: solo queda vaciar las tuberías, sin esperar a quien las retenga.
+                if (!outOpen && !errOpen) || t >= exitedAt + drainWindow { break }
+                wake = exitedAt + drainWindow
+            } else if let sent = terminatedAt {
+                if !killed {
+                    if t >= sent + terminateGrace {
+                        // git ignora SIGTERM.
+                        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                        killed = true
+                    }
+                    wake = sent + terminateGrace
+                } else {
+                    // Ni con SIGKILL se ha recogido: no se espera más.
+                    if t >= sent + terminateGrace + killGrace { break }
+                    wake = sent + terminateGrace + killGrace
                 }
+            } else if t >= deadline {
+                if process.isRunning { process.terminate() }
+                terminatedAt = t
+                wake = t + terminateGrace
+            } else {
+                wake = deadline
             }
+
+            var fds = [pollfd(fd: exitedAt == nil ? exitFD : -1, events: Int16(POLLIN), revents: 0),
+                       pollfd(fd: outOpen ? outHandle.fileDescriptor : -1, events: Int16(POLLIN), revents: 0),
+                       pollfd(fd: errOpen ? errHandle.fileDescriptor : -1, events: Int16(POLLIN), revents: 0)]
+            let waitMs = Int32(min(max((wake - now()) * 1000, 0).rounded(.up), 60_000))
+            guard poll(&fds, nfds_t(fds.count), waitMs) > 0 else { continue }  // tiempo agotado o EINTR
+
+            if fds[1].revents != 0, readAvailable(outHandle.fileDescriptor, into: &out) { outOpen = false }
+            if fds[2].revents != 0, readAvailable(errHandle.fileDescriptor, into: &err) { errOpen = false }
+            if fds[0].revents != 0 { exitedAt = now() }
         }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: killer)
+        // Última pasada: lo que git dejó escrito antes de terminar no se pierde por el reloj.
+        if outOpen { _ = readAvailable(outHandle.fileDescriptor, into: &out) }
+        if errOpen { _ = readAvailable(errHandle.fileDescriptor, into: &err) }
 
-        // Leer hasta EOF antes de esperar: evita bloqueos por el buffer de la tubería.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        killer.cancel()
-        errorDone.wait()
-        let stderr = String(decoding: errorData.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if flag.value { return (.timedOut, stderr) }
+        let stderr = String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if terminatedAt != nil { return (.timedOut, stderr) }
         guard process.terminationStatus == 0 else { return (.failed, stderr) }
-        return (.ok(data), stderr)
+        return (.ok(out), stderr)
     }
 
-    private final class ErrorBuffer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-        func set(_ d: Data) { lock.lock(); data = d; lock.unlock() }
-        var value: Data { lock.lock(); defer { lock.unlock() }; return data }
+    /// Lee de `fd` (no bloqueante) lo que haya disponible, con un tope por pasada para no quedar
+    /// atrapado si alguien escribe sin parar. Devuelve `true` si la tubería ya no dará más
+    /// (fin de fichero o error).
+    private static func readAvailable(_ fd: Int32, into data: inout Data) -> Bool {
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        for _ in 0..<64 {
+            let n = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            if n > 0 {
+                data.append(contentsOf: buffer[0..<n])
+            } else if n == 0 {
+                return true
+            } else if errno != EINTR {
+                return errno != EAGAIN
+            }
+        }
+        return false
     }
 }

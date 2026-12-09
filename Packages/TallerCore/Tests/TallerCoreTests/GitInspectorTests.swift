@@ -122,4 +122,78 @@ struct GitInspectorTests {
         #expect(info?.branch == sha)
         #expect(info?.files == 0)
     }
+
+    // MARK: tuberías heredadas por procesos que git deja vivos
+
+    /// Ejecuta `script` con el `sh` que git lanza para un alias `!…`: es git de verdad quien
+    /// crea los procesos que heredan stdout y stderr.
+    private func runAlias(_ script: String, timeout: TimeInterval)
+        -> (result: GitInspector.GitDataResult, stderr: String, elapsed: Duration) {
+        var output: (result: GitInspector.GitDataResult, stderr: String) = (.failed, "")
+        let elapsed = ContinuousClock().measure {
+            output = GitInspector.runGitData(["-c", "alias.prueba=!\(script)", "prueba"], timeout: timeout)
+        }
+        return (output.result, output.stderr, elapsed)
+    }
+
+    /// Mata el proceso en segundo plano cuyo pid dejó el script en la primera línea de stderr.
+    private func killBackground(pidIn stderr: String) {
+        let first = stderr.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        if let pid = Int32(first), pid > 1 { kill(pid, SIGKILL) }
+    }
+
+    @Test func tiempoExcedidoVuelveAunqueUnNietoRetengaLasTuberias() {
+        // El `sleep` hereda stdout y stderr y sobrevive a git: nunca llega el fin de fichero.
+        // Ignora SIGTERM porque `Process.terminate()` alcanza a todo el grupo de procesos de git;
+        // un proceso que lo ignora (o que cambió de grupo) es el que retiene las tuberías.
+        let run = runAlias("(trap '' TERM; exec sleep 6) & echo $! >&2; wait", timeout: 0.3)
+        killBackground(pidIn: run.stderr)
+        guard case .timedOut = run.result else {
+            Issue.record("se esperaba .timedOut, salió \(run.result)")
+            return
+        }
+        #expect(run.elapsed < .seconds(3))
+        // Lo recogido antes del límite se devuelve.
+        #expect(Int32(run.stderr) != nil)
+    }
+
+    @Test func gitTerminadoVuelveAunqueUnNietoRetengaLasTuberias() {
+        // git acaba enseguida y bien, pero deja un proceso con las tuberías abiertas.
+        let run = runAlias("sleep 6 & echo $! >&2; echo listo", timeout: 10)
+        killBackground(pidIn: run.stderr)
+        guard case .ok(let data) = run.result else {
+            Issue.record("se esperaba .ok, salió \(run.result)")
+            return
+        }
+        #expect(String(decoding: data, as: UTF8.self) == "listo\n")
+        #expect(run.elapsed < .seconds(3))
+    }
+
+    @Test func salidaMayorQueElBufferDeLaTuberiaLlegaEntera() {
+        let run = runAlias("head -c 300000 /dev/zero; echo aviso >&2", timeout: 10)
+        guard case .ok(let data) = run.result else {
+            Issue.record("se esperaba .ok, salió \(run.result)")
+            return
+        }
+        #expect(data.count == 300_000)
+        #expect(run.stderr == "aviso")
+    }
+
+    @Test func codigoDeSalidaDistintoDeCeroEsFallo() {
+        let run = runAlias("echo mal >&2; exit 3", timeout: 10)
+        guard case .failed = run.result else {
+            Issue.record("se esperaba .failed, salió \(run.result)")
+            return
+        }
+        #expect(run.stderr == "mal")
+    }
+
+    @Test func tiempoExcedidoSinNietosDevuelveTimedOut() {
+        let run = runAlias("exec sleep 6", timeout: 0.3)
+        guard case .timedOut = run.result else {
+            Issue.record("se esperaba .timedOut, salió \(run.result)")
+            return
+        }
+        #expect(run.elapsed < .seconds(3))
+    }
 }
