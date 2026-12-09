@@ -20,8 +20,9 @@ Taller comprueba sola si hay versión nueva y avisa con las novedades; también 
 sesiones se retoman como al reabrirla a mano. Se desactiva en Ajustes › *Buscar actualizaciones
 automáticamente*.
 
-- La app no está firmada con una cuenta de desarrollador de Apple: es probable que macOS vuelva a
-  pedir el permiso de Spotify o Música después de cada actualización.
+- La app no está firmada con una cuenta de desarrollador de Apple, sino con un certificado propio
+  que es siempre el mismo: macOS conserva el permiso de Spotify o Música entre actualizaciones.
+  Solo lo vuelve a pedir una vez, en la primera versión firmada así.
 - Si la instaló un administrador en `/Applications` y la usa otro usuario, actualizar pide
   credenciales de administrador.
 
@@ -79,6 +80,18 @@ pública está en `project.yml` (`SPARKLE_PUBLIC_KEY`) y la privada, en el llave
 (se creó con `generate_keys`, que viene con el paquete de Sparkle). Guarda una copia fuera del
 repo (`generate_keys -x fichero`): si se pierde, las instalaciones existentes no aceptan más
 actualizaciones y hay que reinstalar con la orden de arriba.
+
+La app se firma con un certificado autofirmado, `Taller (firma local)`, que vive en el llavero de
+quien publica. Siempre debe ser el mismo: con otro, macOS ve una app distinta y vuelve a pedir los
+permisos de Automatización a quien actualice. Se crea una vez y deja una copia con contraseña:
+
+```sh
+scripts/crear-certificado.sh ~/taller-firma.p12
+```
+
+Guarda esa copia junto a la de la clave de Sparkle, nunca en el repo. En otro Mac:
+`scripts/crear-certificado.sh --importar ~/taller-firma.p12`. `release.sh` no publica sin el
+certificado; `install.sh` lo usa si lo tienes y, si no, deja la firma ad-hoc de Xcode.
 
 ## Atajos y funciones
 
