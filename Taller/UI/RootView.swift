@@ -34,6 +34,8 @@ final class WindowState {
     var editingArguments: UUID?
     /// Sesión desde cuyo repo se va a crear un worktree (hoja abierta).
     var worktreeSource: UUID?
+    /// Sesión de cuya carpeta se elige una conversación que retomar (hoja abierta).
+    var resumeSource: UUID?
     /// Sesión de worktree que espera confirmación para eliminarse.
     var pendingWorktreeRemoval: UUID?
     /// Error que mostrar en una alerta (git, worktrees).
@@ -373,6 +375,14 @@ struct AppActions {
         window.worktreeSource = id
     }
 
+    /// Abre la hoja para retomar una conversación antigua de la carpeta de la sesión.
+    func resumeConversation(from id: UUID) {
+        guard windowIsVisible, model.session(id) != nil else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.resumeSource = id
+    }
+
     /// Pide confirmación para cerrar la sesión y quitar su worktree.
     func requestRemoveWorktree(_ id: UUID) {
         guard windowIsVisible, model.session(id)?.git?.isLinkedWorktree == true else { return }
@@ -541,6 +551,18 @@ struct RootView: View {
                 let created = await model.createWorktree(from: session.id, branch: branch)
                 if created == nil { window.focusedPane = .primary }
                 return created
+            }
+        }
+        .sheet(item: Binding(
+            get: { window.resumeSource.flatMap(model.session) },
+            set: { if $0 == nil { window.resumeSource = nil } }
+        )) { session in
+            ConversationsSheet(
+                session: session,
+                openConversationIDs: model.openConversationIDs
+            ) { conversationID in
+                model.openConversation(folder: session.record.path, conversationID: conversationID)
+                window.focusedPane = .primary
             }
         }
         .alert(

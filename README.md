@@ -42,6 +42,7 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 | ⌘D | Dividir pantalla (⌘[ ⌘] o ⌘⌥← ⌘⌥→ cambian de panel) |
 | ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
 | ⌘⇧D | Mostrar u ocultar el panel de cambios de la sesión con foco |
+| ⌘⇧R | Retomar una conversación antigua de la carpeta de la sesión con foco |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
@@ -69,6 +70,10 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 - **Dock**: el icono muestra cuántas sesiones esperan tu respuesta.
 - **Git**: junto a la rama, `●` si hay cambios sin commitear y `↑2 ↓1` con los commits por subir y
   por bajar respecto a la rama remota (sin `fetch`: con lo que git ya sabe).
+- **Retomar conversaciones (⌘⇧R, ⌘K o clic derecho › *Retomar otra conversación…*)**: lista
+  las conversaciones guardadas de la carpeta de la sesión (título y último prompt, de la más
+  reciente a la más antigua) y abre la elegida en una sesión nueva con `claude --resume`. Si ya
+  está abierta en otra sesión, va a ella. Se lee de `~/.claude/projects`, solo lectura.
 - **Panel de cambios (⌘⇧D, o clic en `+N −M · K ficheros`)**: a la derecha, los ficheros sin
   commitear de la sesión con foco respecto a `HEAD` y el diff del elegido. Sigue al foco y se
   actualiza cuando cambia el estado de git de la sesión (↻ para forzarlo). Solo para mirar: no

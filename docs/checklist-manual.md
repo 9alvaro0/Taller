@@ -52,6 +52,14 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Editar un fichero hace aparecer `●` junto a la rama.
 - [ ] Un commit sin subir muestra `↑1`.
 
+## Retomar conversaciones
+
+- [ ] ⌘⇧R (o ⌘K › Retomar conversación, o clic derecho en una sesión) abre la lista de conversaciones de esa carpeta, la más reciente primero, con título, último prompt y fecha.
+- [ ] Elegir una (↵ o doble clic) abre una sesión nueva `Repo · N` que retoma esa conversación.
+- [ ] Una conversación ya abierta sale marcada "abierta" y el botón dice "Ir a la sesión": lleva a esa sesión sin abrir otra.
+- [ ] Una carpeta sin conversaciones guardadas lo dice.
+- [ ] Al cerrar y reabrir Taller, la sesión retomada sigue con su conversación.
+
 ## Panel de cambios
 
 - [ ] ⌘⇧D (o clic en `+N −M · K ficheros`) abre el panel a la derecha; la terminal se estrecha y sigue teniendo el teclado.

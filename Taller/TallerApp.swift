@@ -89,6 +89,11 @@ private struct TallerCommands: Commands {
             Button(actions.window.changesOpen ? "Ocultar cambios" : "Mostrar cambios", action: actions.toggleChanges)
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(!actions.window.isVisible || actions.focused == nil)
+            Button("Retomar conversación…") {
+                if let id = actions.focusedID { actions.resumeConversation(from: id) }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(!actions.window.isVisible || actions.focused == nil)
             Button("Nueva sesión en un worktree…") {
                 if let id = actions.focusedID { actions.newWorktree(from: id) }
             }

@@ -16,6 +16,10 @@ final class SessionModel: Identifiable {
     /// cada 10 s si está a la vista): el panel de cambios se recarga con ella aunque los totales
     /// de `git` no cambien.
     var gitChecks = 0
+    /// Conversación que se pidió retomar al abrir la sesión (⌘⇧R). Si Claude Code la retoma con
+    /// otro id (bifurcada), el registro pasa a tener el nuevo; con este se sigue sabiendo que la
+    /// original está abierta aquí.
+    @ObservationIgnored var requestedConversationID: String?
     /// `nil` hasta que se lanza.
     var terminal: TerminalSession?
     /// Shell auxiliar (⌘J) en la misma carpeta, debajo de Claude Code. `nil` hasta abrirla y
