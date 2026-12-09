@@ -49,8 +49,30 @@ public enum GitWorktree {
         await background { createSync(repoPath: repoPath, branch: rawBranch) }
     }
 
-    /// Quita el worktree de `path`. Falla si tiene cambios sin confirmar (git lo impide). La
-    /// rama se queda.
+    /// Motivo por el que git se negará a quitar un worktree con estos cambios (los de
+    /// `GitChanges.list`, que sí cuenta los ficheros sin seguimiento), o `nil` si no hay ninguno.
+    /// Sirve para avisar antes de intentarlo; quien decide de verdad es `remove(path:)`.
+    public static func removalBlocker(_ files: [ChangedFile]) -> String? {
+        guard !files.isEmpty else { return nil }
+        let untracked = files.filter { $0.kind == .untracked }.count
+        let what: String
+        if untracked == files.count {
+            what = untracked == 1
+                ? "1 fichero nuevo sin seguimiento (sin `git add`)"
+                : "\(untracked) ficheros nuevos sin seguimiento (sin `git add`)"
+        } else {
+            let total = files.count == 1 ? "1 fichero" : "\(files.count) ficheros"
+            let new = untracked == 0 ? "" : untracked == 1
+                ? ", 1 de ellos nuevo sin seguimiento"
+                : ", \(untracked) de ellos nuevos sin seguimiento"
+            what = total + " con cambios sin commitear" + new
+        }
+        return "El worktree tiene \(what). Haz commit o descártalos antes de eliminarlo."
+    }
+
+    /// Quita el worktree de `path`. Falla si tiene cambios sin confirmar o ficheros sin
+    /// seguimiento (git lo impide; los ignorados no cuentan y se borran con la carpeta). La rama
+    /// se queda. Funciona aunque haya procesos con la carpeta como directorio de trabajo.
     public static func remove(path: String) async -> Result<Void, Failure> {
         await background {
             let (result, stderr) = GitInspector.runGitCapturing(["-C", path, "worktree", "remove", path], timeout: 30)

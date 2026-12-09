@@ -21,23 +21,28 @@ extension AppModel {
         }
     }
 
-    /// Cierra la sesión y quita su worktree (git se niega si hay cambios sin commitear: entonces
-    /// la sesión se queda abierta y se devuelve el motivo).
+    /// Quita el worktree de la sesión y, solo si git lo ha quitado, cierra la sesión. Si git se
+    /// niega (cambios sin commitear, ficheros sin seguimiento, worktree bloqueado…), la sesión
+    /// se queda abierta y se devuelve el motivo.
     func removeWorktree(_ id: UUID) async -> String? {
         guard let s = session(id), s.git?.isLinkedWorktree == true else { return "No es un worktree." }
         let path = s.record.path
-        // Primero comprobar que git lo permite sin cerrar nada: `worktree remove` sin --force
-        // falla con cambios sin commitear. Se cierran antes los procesos que lo usan.
-        if let git = s.git, git.files > 0 {
-            return "El worktree tiene cambios sin commitear. Haz commit o descártalos antes de eliminarlo."
+        // Aviso previo con el estado recién pedido a git: `s.git` puede tener varios segundos y
+        // no cuenta los ficheros sin seguimiento, que también impiden quitar el worktree.
+        if case .files(_, let files) = await GitChanges.list(at: URL(fileURLWithPath: path, isDirectory: true)),
+           let blocker = GitWorktree.removalBlocker(files) {
+            return blocker
         }
-        close(id)
+        // Se quita con la sesión aún abierta (git puede aunque sus procesos tengan la carpeta
+        // como directorio de trabajo) y se cierra solo si ha salido bien: un fallo, sea cual
+        // sea, no se lleva la sesión por delante.
         switch await GitWorktree.remove(path: path) {
         case .success:
+            close(id)
             return nil
         case .failure(let failure):
             AppLog.error("No se pudo quitar el worktree: \(failure.message)", category: "AppModel")
-            return failure.message + "\nLa sesión se ha cerrado; la carpeta sigue en \(path)."
+            return failure.message + "\nNo se ha eliminado el worktree; la sesión sigue abierta."
         }
     }
 }
