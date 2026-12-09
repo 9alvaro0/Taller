@@ -1,0 +1,38 @@
+name: Error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Qué esperabas y qué ha ocurrido en su lugar.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. Abrir una sesión con ⌘N
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version-taller
+    attributes:
+      label: Versión de Taller
+      description: Sale en Ajustes, o el commit si la has compilado tú.
+    validations:
+      required: true
+  - type: input
+    id: version-macos
+    attributes:
+      label: Versión de macOS
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Capturas o registro
+      description: Revisa que no lleven rutas, nombres de proyecto ni nada privado.

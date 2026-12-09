@@ -150,3 +150,8 @@ disco que suena en Spotify desde la URL que da su app, y solo si el host es `i.s
 disco y con un máximo de 2 MB, y se guarda solo en memoria. El código está en
 `Taller/Spotify/ArtworkLoader.swift` y la lista blanca en `TallerCore` (`ArtworkPolicy`). Diseño:
 `docs/superpowers/specs/2026-12-07-reproductor-spotify-design.md`.
+
+## Contribuir
+
+Las PRs son bienvenidas. Cómo preparar el entorno, dónde va cada cosa y qué se espera de una PR
+está en [CONTRIBUTING.md](CONTRIBUTING.md). Para una idea grande, abre antes un issue.
