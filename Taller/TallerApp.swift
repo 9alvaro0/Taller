@@ -7,6 +7,10 @@ struct TallerApp: App {
     @State private var model = TallerApp.makeModel()
     @State private var windowState = WindowState()
     @State private var player = PlayerModel()
+    @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
+
+    /// Clave de UserDefaults del icono de la barra de menús.
+    static let menuBarIconKey = "showMenuBarIcon"
 
     /// Comprueba la instancia única antes de crear el modelo: si ya hay otro Taller abierto,
     /// avisa y sale sin arrancar HookServer ni tocar ficheros.
@@ -32,6 +36,13 @@ struct TallerApp: App {
         Settings {
             SettingsView()
         }
+
+        MenuBarExtra(isInserted: $showMenuBarIcon) {
+            MenuBarMenu(model: model, actions: actions)
+        } label: {
+            MenuBarLabel(model: model)
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
 

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(TerminalSession.fontSizeKey) private var fontSize = Double(TerminalSession.defaultFontSize)
     @AppStorage(SessionModel.contextWindowKey) private var contextWindow = ContextGauge.standardWindow
     @AppStorage(QuickPrompts.key) private var quickPrompts = ""
+    @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
 
     var body: some View {
         Form {
@@ -17,6 +18,7 @@ struct SettingsView: View {
                 Toggle("Avisarme cuando una sesión espera o termina", isOn: $notificationsEnabled)
                 Toggle("Retomar conversaciones al reabrir", isOn: $resumeOnReopen)
                 Toggle("Usar ⌥ como Meta", isOn: $optionAsMeta)
+                Toggle("Mostrar icono en la barra de menús", isOn: $showMenuBarIcon)
             }
 
             Section {

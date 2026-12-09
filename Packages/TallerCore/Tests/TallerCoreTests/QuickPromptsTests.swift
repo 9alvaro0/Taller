@@ -21,6 +21,17 @@ struct QuickPromptsTests {
         #expect(QuickPrompts.keystrokes(for: "a\u{3}b") == "\u{15}ab\r")
     }
 
+    @Test
+    func lineaDeSesionEnLaBarraDeMenus() {
+        let now = Date()
+        #expect(SessionText.menuBarItem(name: "ACME2", activity: "Esperando · hace 4 min")
+                == "ACME2 — Esperando · hace 4 min")
+        #expect(SessionText.menuBarItem(name: "Taller", activity: "") == "Taller")
+        let long = String(repeating: "x", count: 200)
+        #expect(SessionText.menuBarItem(name: "A", activity: long).count == SessionText.menuBarItemMaxLength)
+        #expect(SessionText.activity(.idle(since: now), now: now) == "Lista")
+    }
+
     /// Con un permiso o una pregunta a la vista, el ↵ final confirmaría la opción resaltada.
     @Test
     func cuandoSePuedeEscribir() {

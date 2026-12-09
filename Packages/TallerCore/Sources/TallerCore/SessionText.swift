@@ -60,6 +60,16 @@ public enum SessionText {
     }
 
     /// Insignia del Dock: cuántas sesiones esperan respuesta; `nil` (sin insignia) si ninguna.
+    /// Máximo de caracteres de una sesión en el menú de la barra de menús.
+    public static let menuBarItemMaxLength = 80
+
+    /// `Nombre — actividad` para el menú de la barra de menús, cortado con `…`.
+    public static func menuBarItem(name: String, activity: String) -> String {
+        let text = activity.isEmpty ? name : "\(name) — \(activity)"
+        guard text.count > menuBarItemMaxLength else { return text }
+        return String(text.prefix(menuBarItemMaxLength - 1)) + "…"
+    }
+
     public static func dockBadge(waitingCount: Int) -> String? {
         waitingCount > 0 ? String(waitingCount) : nil
     }
