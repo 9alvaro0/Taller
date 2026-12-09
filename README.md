@@ -52,17 +52,17 @@ Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/
 
 ### Publicar una versión
 
-El trabajo se junta en la rama `release`; `main` es lo publicado. Para sacar una versión se lleva
-`release` a `main` y se publica desde ahí:
+El trabajo se junta en la rama `develop`; `main` es lo publicado. Para sacar una versión se lleva
+`develop` a `main` y se publica desde ahí:
 
 ```sh
 git checkout main && git pull
-git merge release
+git merge develop
 git push
 scripts/release.sh 1.9
 ```
 
-Al terminar, el script deja `release` al nivel de `main` para seguir trabajando sobre la versión
+Al terminar, el script deja `develop` al nivel de `main` para seguir trabajando sobre la versión
 recién publicada.
 
 `release.sh`, desde `main`, limpio y al día: sube la versión en `project.yml`, pasa los tests, compila en Release

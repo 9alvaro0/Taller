@@ -29,9 +29,9 @@ swift test --package-path Packages/TallerCore
 
 ## Mandar un cambio
 
-1. Haz un fork y una rama desde `release`: `feat/…`, `fix/…`, `docs/…`.
+1. Haz un fork y una rama desde `develop`: `feat/…`, `fix/…`, `docs/…`.
 2. Commits con prefijo: `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `refactor:`.
-3. Abre la PR contra `release` (no contra `main`) y rellena la plantilla (Por qué / Cambio /
+3. Abre la PR contra `develop` (no contra `main`) y rellena la plantilla (Por qué / Cambio /
    Verificación). Di con claridad qué has probado a mano y qué no.
 4. No hay CI: antes de abrir la PR pasa tú los tests de `TallerCore` y compila la app, y dilo en
    la PR. Quien revisa lo vuelve a comprobar en local antes de mergear.
@@ -40,11 +40,11 @@ Una PR por cambio. Si dos PRs tuyas tocan las mismas líneas, avísalo en la des
 
 ### Ramas
 
-- `release`: aquí se junta todo el trabajo. Las PRs van contra ella.
-- `main`: lo publicado. Solo recibe `release` cuando se saca una versión; cada versión es una
+- `develop`: aquí se junta todo el trabajo. Las PRs van contra ella.
+- `main`: lo publicado. Solo recibe `develop` cuando se saca una versión; cada versión es una
   release de GitHub (`v1.8`, `v1.9`…) y es lo que instala y actualiza la gente.
 
-Lo que entra en `release` no le llega a nadie hasta la siguiente versión. Cómo se publica está en
+Lo que entra en `develop` no le llega a nadie hasta la siguiente versión. Cómo se publica está en
 el README, en *Publicar una versión*.
 
 ## Límites que no se negocian en una PR

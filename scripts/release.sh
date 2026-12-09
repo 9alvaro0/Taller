@@ -232,15 +232,15 @@ if ! gh release create "$tag" --repo "$repo" --target "$(git rev-parse HEAD)" --
 fi
 git fetch --quiet --tags origin
 
-# El trabajo diario va en la rama `release`: se le devuelve la versión recién publicada. Solo
+# El trabajo diario va en la rama `develop`: se le devuelve la versión recién publicada. Solo
 # avanza si no tiene nada que main no tenga; si no, se avisa y se hace a mano.
-if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
-    if git push --quiet origin main:release 2>/dev/null; then
-        git fetch --quiet origin release
-        echo "La rama release ya está al nivel de main."
+if git ls-remote --exit-code --heads origin develop >/dev/null 2>&1; then
+    if git push --quiet origin main:develop 2>/dev/null; then
+        git fetch --quiet origin develop
+        echo "La rama develop ya está al nivel de main."
     else
-        echo "Aviso: release tiene cambios que no están en main; lleva la versión a mano:" \
-             "git checkout release && git pull && git merge main && git push"
+        echo "Aviso: develop tiene cambios que no están en main; lleva la versión a mano:" \
+             "git checkout develop && git pull && git merge main && git push"
     fi
 fi
 
