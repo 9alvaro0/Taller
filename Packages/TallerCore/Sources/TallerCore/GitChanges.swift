@@ -250,12 +250,52 @@ public enum GitChanges {
         }
     }
 
-    private static func readNewFile(_ url: URL) -> FileDiff? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+    /// Contenido de un fichero sin historia. `lstat` primero y solo se leen ficheros normales: un
+    /// enlace simbólico se enseña como lo guarda git (su destino, sin seguirlo: puede apuntar fuera
+    /// del repo) y de un FIFO o un dispositivo no se lee nada (abrirlo podría no volver nunca).
+    static func readNewFile(_ url: URL) -> FileDiff? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        switch info.st_mode & S_IFMT {
+        case S_IFREG:
+            break
+        case S_IFLNK:
+            return symlinkDiff(url)
+        case S_IFDIR:
+            return notice("Es una carpeta (otro repositorio git o un submódulo): no se muestra su contenido.")
+        case S_IFIFO:
+            return notice("Es una tubería con nombre (FIFO), no un fichero: no se lee.")
+        case S_IFSOCK:
+            return notice("Es un socket, no un fichero: no se lee.")
+        case S_IFCHR, S_IFBLK:
+            return notice("Es un dispositivo, no un fichero: no se lee.")
+        default:
+            return notice("No es un fichero normal: no se lee.")
+        }
+        // Entre el `lstat` y el `open` el fichero pudo cambiar: `O_NOFOLLOW` falla si ahora es un
+        // enlace, `O_NONBLOCK` no espera a un FIFO sin escritor y `fstat` confirma lo que se abrió.
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
+        var opened = stat()
+        guard fstat(fd, &opened) == 0, opened.st_mode & S_IFMT == S_IFREG else { return nil }
         let data = (try? handle.read(upToCount: maxBytes + 1)) ?? Data()
         var diff = newFileDiff(data.prefix(maxBytes), maxLines: maxLines)
         if data.count > maxBytes { diff.truncated = true }
         return diff
+    }
+
+    /// Un enlace simbólico nuevo: git guarda como contenido la ruta de destino, sin salto de línea.
+    private static func symlinkDiff(_ url: URL) -> FileDiff? {
+        guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else { return nil }
+        let (text, clipped) = clip(target)
+        return FileDiff(lines: [DiffLine(kind: .meta, text: "Enlace simbólico; su destino:"),
+                                DiffLine(kind: .added, text: text)],
+                        truncated: clipped)
+    }
+
+    private static func notice(_ text: String) -> FileDiff {
+        FileDiff(lines: [DiffLine(kind: .meta, text: text)])
     }
 }

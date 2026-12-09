@@ -77,6 +77,8 @@ final class ChangesModel {
         guard path != selectedPath else { return }
         selectedPath = path
         diff = nil
+        // El fallo era del fichero anterior: mientras carga el nuevo se dice "Leyendo diff…".
+        diffFailed = false
         loadDiff()
     }
 
@@ -89,12 +91,14 @@ final class ChangesModel {
             if !files.contains(where: { $0.path == selectedPath }) {
                 selectedPath = files.first?.path
                 diff = nil
+                diffFailed = false
             }
             loadDiff()
         case .notRepo:
             state = .notRepo
             selectedPath = nil
             diff = nil
+            diffFailed = false
         case .unavailable:
             // Se conserva lo que hubiera; solo si no había nada se dice que falló.
             if state == .loading { state = .unavailable }
@@ -105,6 +109,7 @@ final class ChangesModel {
         guard let root, let file = selectedFile else {
             diff = nil
             diffLoading = false
+            diffFailed = false
             return
         }
         diffToken += 1
