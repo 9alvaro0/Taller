@@ -257,11 +257,15 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 /// `TerminalView.keyDown(with:)` es `public` (no `open`) en SwiftTerm 1.99.5, así que no
 /// se puede sobrescribir desde fuera del módulo, y `LocalProcessTerminalView` manda la
 /// entrada del teclado al PTY sin pasar por `send(source:data:)`. Por eso ⇧↵ y
-/// `onKeypress` se resuelven con un monitor local de eventos `keyDown` que solo actúa
-/// cuando esta vista es el first responder de su ventana.
+/// `onKeypress` se resuelven con un monitor local de eventos `keyDown`.
+///
+/// El monitor es uno solo para toda la app (`TerminalKeyMonitor`), no uno por terminal: las
+/// terminales ocultas siguen colgadas de la ventana, así que con un monitor por vista cada
+/// tecla recorría todas las terminales abiertas. El monitor busca la terminal que tiene el
+/// teclado (el first responder de la ventana del evento) y le pasa el evento a su
+/// `handleKeyDown`; si ninguna lo tiene, el evento sigue intacto.
 final class TallerTerminalView: LocalProcessTerminalView {
     var onKeypress: (() -> Void)?
-    private var keyMonitor: Any?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -297,49 +301,31 @@ final class TallerTerminalView: LocalProcessTerminalView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil {
-            installKeyMonitor()
-        } else {
-            removeKeyMonitor()
+            TerminalKeyMonitor.installIfNeeded()
         }
     }
 
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            // Los monitores locales se ejecutan en el hilo principal.
-            guard let self else { return event }
-            return self.handleKeyDown(event)
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-        }
-        keyMonitor = nil
-    }
-
-    private var isKeyTarget: Bool {
-        guard let window, window.isKeyWindow,
-              let responder = window.firstResponder as? NSView else { return false }
-        return responder === self || responder.isDescendant(of: self)
-    }
-
-    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-        guard event.window === window, isKeyTarget else { return event }
+    /// Lo llama `TerminalKeyMonitor` cuando esta vista (o una subvista suya) es el first
+    /// responder de la ventana activa. La decisión es de `TerminalKeyInput` (TallerCore).
+    fileprivate func handleKeyDown(_ event: NSEvent) -> NSEvent? {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let isReturn = event.keyCode == 36 || event.keyCode == 76 // Return, Enter del teclado numérico
-        // Durante una composición de IME el ↵ lo gestiona el método de entrada.
-        if isReturn && flags == .shift && !hasMarkedText() {
+        let decision = TerminalKeyInput.decide(
+            keyCode: event.keyCode,
+            modifiers: TerminalKeyInput.Modifiers(rawValue: flags.rawValue),
+            hasMarkedText: hasMarkedText(),
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers
+        )
+        switch decision {
+        case .sendShiftReturn:
             onKeypress?()
-            send(txt: "\u{1b}\r")
+            send(txt: TerminalKeyInput.shiftReturnSequence)
             return nil
+        case .passThrough(let notifiesKeypress):
+            if notifiesKeypress {
+                onKeypress?()
+            }
+            return event
         }
-        // ⌘ solo cuenta como entrada de teclado si pega (⌘V); el resto son atajos.
-        if !flags.contains(.command) || event.charactersIgnoringModifiers?.lowercased() == "v" {
-            onKeypress?()
-        }
-        return event
     }
 
     // MARK: Arrastrar ficheros
@@ -369,5 +355,40 @@ final class TallerTerminalView: LocalProcessTerminalView {
     override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
         // La política de enlaces de SwiftTerm comprueba el destino y lo abre con NSWorkspace.
         request.openDefault()
+    }
+}
+
+/// El único monitor local de `keyDown` de la app para las terminales. Se instala una vez,
+/// cuando la primera terminal entra en una ventana, y dura lo que la app.
+///
+/// No guarda ninguna terminal: en cada evento parte del first responder de la ventana del
+/// evento y sube por las supervistas hasta dar con una `TallerTerminalView`. Así una terminal
+/// cerrada no queda retenida y las ocultas no cuestan nada por tecla.
+@MainActor
+private enum TerminalKeyMonitor {
+    private static var monitor: Any?
+
+    static func installIfNeeded() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // Los monitores locales se ejecutan en el hilo principal.
+            guard let terminal = keyTarget(of: event) else { return event }
+            return terminal.handleKeyDown(event)
+        }
+    }
+
+    /// La terminal que tiene el teclado para este evento: el first responder de su ventana
+    /// (que debe ser la activa) es una `TallerTerminalView` o una subvista de una. `nil` si
+    /// el teclado lo tiene otra cosa (⌘K, ⌘F, Ajustes…).
+    private static func keyTarget(of event: NSEvent) -> TallerTerminalView? {
+        guard let window = event.window, window.isKeyWindow else { return nil }
+        var view = window.firstResponder as? NSView
+        while let current = view {
+            if let terminal = current as? TallerTerminalView {
+                return terminal
+            }
+            view = current.superview
+        }
+        return nil
     }
 }
