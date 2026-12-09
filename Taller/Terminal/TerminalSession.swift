@@ -343,12 +343,20 @@ final class TallerTerminalView: LocalProcessTerminalView {
         case image(NSImage)
     }
 
+    /// Si el arrastre en curso trae algo que pegar. Se decide al entrar y sin leer la imagen
+    /// (eso obligaría a la app de origen a entregarla en cada movimiento del ratón).
+    private var dragAccepted = false
+
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        content(of: sender.draggingPasteboard, preferText: false) == nil ? [] : .copy
+        let pasteboard = sender.draggingPasteboard
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        dragAccepted = pasteboard.canReadObject(forClasses: [NSURL.self], options: options)
+            || NSImage.canInit(with: pasteboard)
+        return dragAccepted ? .copy : []
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        content(of: sender.draggingPasteboard, preferText: false) == nil ? [] : .copy
+        dragAccepted ? .copy : []
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
