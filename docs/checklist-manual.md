@@ -76,7 +76,11 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] La lista muestra M / A / D / ? con sus `+/−`; un clic enseña el diff, con añadidas en verde y quitadas en rojo.
 - [ ] Cuando Claude edita un fichero, el panel se actualiza solo (o con ↻).
 - [ ] Al cambiar de sesión (⌘1…⌘9 o de panel en pantalla dividida) el panel pasa a la nueva.
-- [ ] Doble clic abre el fichero; clic derecho › Mostrar en Finder lo señala.
+- [ ] Doble clic (o clic derecho › Abrir) abre en su editor un fichero de texto o de código (`.swift`, `.md`, `.json`); clic derecho › Mostrar en Finder lo señala.
+- [ ] Doble clic en un `setup.command`, un `.sh`, un `.app`, un `.html` o un `.txt` con permiso de ejecución (`chmod +x`) NO lo ejecuta ni lo abre: lo señala en Finder.
+- [ ] Un enlace simbólico nuevo (`ln -s /etc/hosts enlace`) enseña "Enlace simbólico; su destino:" y la ruta, no el contenido del destino; doble clic lo señala en Finder.
+- [ ] Un FIFO nuevo (`mkfifo tubo`), si aparece en la lista, dice que no es un fichero y el panel no se queda en "Leyendo diff…".
+- [ ] Tras un "No se pudo leer el diff", elegir otro fichero quita el mensaje (se ve "Leyendo diff…" o el diff nuevo).
 - [ ] Una carpeta que no es repo dice "La carpeta no es un repositorio git"; sin cambios, "Sin cambios respecto a HEAD".
 - [ ] Un fichero binario dice "Fichero binario"; uno enorme se corta con aviso.
 
