@@ -115,25 +115,34 @@ que se compila en Xcode pide confiar en él: pulsar **Trust & Enable** (una sola
 Hasta que se haga, las compilaciones por línea de comandos fallan en la validación
 del plugin. No se usan flags `-skip...`.
 
-## Reproductor de Spotify
+## Reproductor de música (Spotify y Apple Music)
 
-Al pie de la barra lateral hay una tarjeta que controla la app de Spotify instalada en el Mac:
+Al pie de la barra lateral hay una tarjeta que controla la app de Spotify o la de Música (Apple
+Music) instalada en el Mac:
 portada (clic para ampliarla), canción, artista y álbum, barra de progreso arrastrable y botones
 anterior, reproducir/pausar y siguiente. La tarjeta toma el color dominante de la portada.
 
-- Funciona con **Apple Events** (AppleScript) contra la app local; no usa la API web de Spotify ni
+- Funciona con **Apple Events** (AppleScript) contra la app local; no usa ninguna API web ni
   ninguna cuenta.
-- La primera vez hay que pulsar **Conectar con Spotify**: macOS pide permiso de Automatización. Si
-  se deniega (o lo bloquea la gestión del Mac de empresa) la tarjeta lo explica y enlaza a
-  Ajustes del Sistema › Privacidad y seguridad › Automatización.
-- Taller **nunca abre Spotify**: si está cerrado, la tarjeta lo dice y no le envía nada.
-- No hace polling de fondo: escucha la notificación `com.spotify.client.PlaybackStateChanged` y
-  solo consulta la posición una vez por segundo mientras la ventana está a la vista y suena.
+- **Ajustes › Música** elige qué se controla: Ninguno, Spotify, Apple Music o los dos (por
+  defecto). Con los dos, la tarjeta muestra el que suena; si suenan ambos, el último que empezó.
+- **La tarjeta solo aparece cuando hay algo que mostrar**: la app de música abierta y conectada.
+  Con la app cerrada, sin permiso o con «Ninguno», no ocupa sitio.
+- La primera vez, con la app de música abierta, la tarjeta ofrece **Conectar con…** (macOS pide
+  permiso de Automatización). La ✕ quita esa invitación para siempre; se puede conectar después
+  desde Ajustes › Música, que también enlaza a Ajustes del Sistema › Privacidad y seguridad ›
+  Automatización si el permiso está denegado (o bloqueado por la gestión del Mac de empresa).
+- Taller **nunca abre la app de música**: si está cerrada no le envía nada.
+- No hace polling de fondo: escucha las notificaciones `com.spotify.client.PlaybackStateChanged`
+  y `com.apple.Music.playerInfo`, y solo consulta la posición una vez por segundo mientras la
+  ventana está a la vista y suena.
+- La portada de Apple Music la entrega la propia app en local (sin red). Algunas canciones de
+  streaming que no están en la biblioteca no la dan: la tarjeta sale con una portada neutra.
 
 ### Única excepción a "cero red"
 
 Taller no hace tráfico de red propio, con **una excepción aprobada**: descargar la portada del
-disco que suena desde la URL que da Spotify, y solo si el host es `i.scdn.co` o termina en
+disco que suena en Spotify desde la URL que da su app, y solo si el host es `i.scdn.co` o termina en
 `.scdn.co` (cualquier otro host se ignora). Se descarga sin cookies, sin credenciales, sin caché en
 disco y con un máximo de 2 MB, y se guarda solo en memoria. El código está en
 `Taller/Spotify/ArtworkLoader.swift` y la lista blanca en `TallerCore` (`ArtworkPolicy`). Diseño:

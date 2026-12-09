@@ -68,8 +68,8 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # Permiso de Automatización para controlar la app de Spotify (reproductor de la barra lateral).
-        NSAppleEventsUsageDescription: "Taller controla la reproducción de Spotify (reproducir, pausar, cambiar de canción) y muestra lo que suena."
+        # Permiso de Automatización para controlar la app de Spotify o Música (reproductor de la barra lateral).
+        NSAppleEventsUsageDescription: "Taller controla la reproducción de Spotify o Apple Music (reproducir, pausar, cambiar de canción) y muestra lo que suena."
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: local.taller.session-row
             UTTypeDescription: Sesión de Taller

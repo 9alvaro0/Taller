@@ -73,6 +73,12 @@ actor ArtworkLoader {
         }
     }
 
+    /// Portada que la app de música entrega en local (Apple Music): no pasa por la red.
+    nonisolated static func local(_ data: Data) -> Artwork? {
+        guard let image = NSImage(data: data) else { return nil }
+        return Artwork(image: image, dominant: dominantColor(of: image))
+    }
+
     /// Reduce la imagen a 32×32 y calcula el color dominante en local.
     static func dominantColor(of image: NSImage) -> RGB? {
         let side = 32

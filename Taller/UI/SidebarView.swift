@@ -4,7 +4,7 @@ import SwiftUI
 import TallerCore
 import UniformTypeIdentifiers
 
-/// Barra lateral: buscador ⌘K, grupo de atención, sesiones, reproductor de Spotify y pie con "Nueva sesión".
+/// Barra lateral: buscador ⌘K, grupo de atención, sesiones, reproductor de música y pie con "Nueva sesión".
 struct SidebarView: View {
     let model: AppModel
     let actions: AppActions
@@ -50,7 +50,9 @@ struct SidebarView: View {
             if !model.liveStatusAvailable {
                 liveStatusWarning
             }
-            PlayerCard(player: player)
+            if player.card != .hidden {
+                PlayerCard(player: player)
+            }
             footer
         }
         .background(VisualEffectBackground(material: .sidebar))

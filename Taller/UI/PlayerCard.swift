@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Mini reproductor de Spotify al pie de la barra lateral (boceto Reproductor-3: tarjeta con el
+/// Mini reproductor de música (Spotify o Apple Music) al pie de la barra lateral (boceto Reproductor-3: tarjeta con el
 /// color del disco). Ningún control acepta el foco del teclado: un clic aquí no se lo quita a la
 /// terminal.
 struct PlayerCard: View {
@@ -22,19 +22,41 @@ struct PlayerCard: View {
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Reproductor de Spotify")
+            .accessibilityLabel(player.activeService.map { "Reproductor de \($0.displayName)" } ?? "Reproductor de música")
     }
 
     @ViewBuilder
     private var content: some View {
-        switch state.display {
-        case .notRunning:
-            message(title: "Spotify no está abierto", detail: "Ábrelo para controlar la música desde aquí.")
-        case .notConnected:
-            VStack(alignment: .leading, spacing: 10) {
-                message(title: "Controla Spotify desde Taller", detail: nil)
-                Button(action: player.connect) {
-                    Text("Conectar con Spotify")
+        switch player.card {
+        case .hidden:
+            EmptyView()
+        case .invite(let services):
+            invite(services)
+        case .player:
+            playerContent
+        }
+    }
+
+    /// Invitación a conectar: solo sale con la app de música abierta y sin permiso todavía, y la ✕
+    /// la quita para siempre (se conecta después desde Ajustes).
+    private func invite(_ services: [MusicService]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 6) {
+                message(title: "Controla tu música desde Taller", detail: nil)
+                Button(action: player.dismissInvite) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .cardButton()
+                .help("No volver a mostrar. Puedes conectarla en Ajustes.")
+                .accessibilityLabel("No volver a mostrar")
+            }
+            ForEach(services, id: \.self) { service in
+                Button { player.connect(service) } label: {
+                    Text("Conectar con \(service.displayName)")
                         .font(Theme.chrome(13, .medium))
                         .foregroundStyle(Theme.text)
                         .frame(maxWidth: .infinity)
@@ -44,20 +66,16 @@ struct PlayerCard: View {
                         .contentShape(Rectangle())
                 }
                 .cardButton()
-                .help("macOS te pedirá permiso para que Taller controle Spotify")
+                .help("macOS te pedirá permiso para que Taller controle \(service.displayName)")
             }
-        case .denied:
-            VStack(alignment: .leading, spacing: 8) {
-                message(title: "Taller no tiene permiso para controlar Spotify.", detail: nil)
-                Button("Abrir Ajustes de Privacidad", action: player.openPrivacySettings)
-                    .font(Theme.chrome(12, .medium))
-                    .foregroundStyle(Theme.accentText)
-                    .cardButton()
-                Text("Si tu Mac lo gestiona la empresa, puede que esté bloqueado.")
-                    .font(Theme.chrome(11))
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        }
+    }
+
+    @ViewBuilder
+    private var playerContent: some View {
+        switch state.display {
+        case .notRunning, .notConnected, .denied:
+            EmptyView()
         case .nothingPlaying:
             VStack(spacing: 10) {
                 message(title: "Nada sonando", detail: nil)
@@ -231,7 +249,7 @@ struct PlayerCard: View {
 }
 
 /// Barra de progreso arrastrable: durante el arrastre solo se mueve la barra; al soltar se
-/// envía la posición a Spotify una vez.
+/// envía la posición a la app de música una vez.
 private struct SeekBar: View {
     let fraction: Double
     let palette: CardPalette

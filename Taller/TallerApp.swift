@@ -34,7 +34,7 @@ struct TallerApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(player: player)
         }
 
         MenuBarExtra(isInserted: $showMenuBarIcon) {

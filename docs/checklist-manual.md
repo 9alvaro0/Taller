@@ -97,12 +97,17 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Tras `/clear` el tema desaparece hasta el siguiente prompt.
 - [ ] El pie muestra `Hoy N` y su ayuda el desglose y los proyectos; sube al terminar cada respuesta.
 
-## Spotify
+## Música (Spotify y Apple Music)
 
-- [ ] "Conectar con Spotify" muestra el aviso de Automatización de macOS.
+- [ ] Con Spotify y Música cerrados no hay tarjeta en la barra lateral.
+- [ ] Con la app abierta y sin permiso sale la invitación; "Conectar con Spotify" o "Conectar con Apple Music" muestra el aviso de Automatización de macOS.
+- [ ] La ✕ de la invitación la quita y no vuelve al reabrir Taller ni la app de música.
+- [ ] Ajustes › Música: «Ninguno» quita la tarjeta al momento; cada servicio muestra su estado y permite conectar.
+- [ ] Apple Music: canción, portada (si la pista la tiene), progreso y botones funcionan.
+- [ ] Con los dos conectados, la tarjeta muestra el que suena; si suenan ambos, el último que empezó.
 - [ ] La tarjeta muestra la canción y la portada; los botones reproducen, pausan y cambian de canción.
 - [ ] Un clic en la tarjeta no quita el foco a la terminal.
-- [ ] Cerrar Spotify no lo vuelve a abrir.
+- [ ] Cerrar Spotify o Música no los vuelve a abrir.
 
 ## Ajustes y apariencia
 

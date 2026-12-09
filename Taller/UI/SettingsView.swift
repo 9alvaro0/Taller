@@ -3,6 +3,7 @@ import SwiftUI
 import TallerCore
 
 struct SettingsView: View {
+    let player: PlayerModel
     @AppStorage(Notifier.enabledKey) private var notificationsEnabled = true
     @AppStorage(AppModel.resumeKey) private var resumeOnReopen = true
     @AppStorage(TerminalSession.optionAsMetaKey) private var optionAsMeta = false
@@ -11,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(SessionModel.contextWindowKey) private var contextWindow = ContextGauge.standardWindow
     @AppStorage(QuickPrompts.key) private var quickPrompts = ""
     @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
+    @AppStorage(PlayerSource.key) private var playerSource = PlayerSource.both.rawValue
 
     var body: some View {
         Form {
@@ -46,6 +48,22 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Reproductor en la barra lateral", selection: $playerSource) {
+                    ForEach(PlayerSource.allCases, id: \.self) { option in
+                        Text(option.title).tag(option.rawValue)
+                    }
+                }
+                ForEach(PlayerSource(stored: playerSource).services, id: \.self) { service in
+                    LabeledContent(service.displayName) { musicStatus(service) }
+                }
+            } header: {
+                Text("Música")
+            } footer: {
+                Text("Controla la app instalada en este Mac, sin cuentas ni red. La tarjeta solo aparece con la app abierta y conectada; con «Ninguno» no aparece nunca.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 TextEditor(text: $quickPrompts)
                     .font(.system(.body, design: .monospaced))
                     .frame(height: 80)
@@ -75,5 +93,26 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear(perform: player.refresh)
+        // Al volver de Ajustes del Sistema el permiso puede haber cambiado.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            player.refresh()
+        }
+    }
+
+    @ViewBuilder
+    private func musicStatus(_ service: MusicService) -> some View {
+        switch player.availability(of: service) {
+        case .notRunning:
+            Text("Ábrela para conectarla").foregroundStyle(.secondary)
+        case .notConnected:
+            Button("Conectar") { player.connect(service) }
+                .help("macOS te pedirá permiso para que Taller controle \(service.displayName)")
+        case .denied:
+            Button("Abrir Ajustes de Privacidad", action: player.openPrivacySettings)
+                .help("Taller no tiene permiso. Si tu Mac lo gestiona la empresa, puede que esté bloqueado.")
+        case .connected:
+            Text("Conectada").foregroundStyle(.secondary)
+        }
     }
 }
