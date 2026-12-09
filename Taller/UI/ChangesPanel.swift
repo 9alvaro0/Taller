@@ -190,9 +190,15 @@ struct ChangesPanel: View {
         changes.root?.appendingPathComponent(file.path)
     }
 
+    /// Doble clic y menú › Abrir. "Abrir" un `.command`, un `.app` o un script con permiso de
+    /// ejecución es ejecutarlo, y muchos de estos ficheros los ha creado Claude: solo se abre lo
+    /// que `FileOpenPolicy` da por texto o código; lo demás se señala en Finder.
     private func open(_ file: ChangedFile) {
         guard file.kind != .deleted, let url = url(file) else { return }
-        NSWorkspace.shared.open(url)
+        switch FileOpenPolicy.action(forFileAt: url) {
+        case .open: NSWorkspace.shared.open(url)
+        case .reveal: NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     private func reveal(_ file: ChangedFile) {
