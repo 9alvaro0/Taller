@@ -44,8 +44,9 @@ final class AppModel {
 
     /// Uso de Claude Code en el día, para el pie de la barra lateral.
     @ObservationIgnored let dailyUsage = DailyUsageModel()
-    /// Todo el uso de Claude Code, para la ventana de Estadísticas. Se lee al abrirla.
-    @ObservationIgnored let usageStats = UsageStatsModel()
+    /// Todo el uso de Claude Code, para la ventana de Estadísticas. Se lee al abrirla, partiendo
+    /// de su caché en Application Support.
+    @ObservationIgnored let usageStats: UsageStatsModel
 
     static let resumeKey = "resumeOnReopen"
     @ObservationIgnored let notifier = Notifier()
@@ -53,6 +54,7 @@ final class AppModel {
 
     init(supportURL: URL = AppModel.defaultSupportURL()) {
         self.supportURL = supportURL
+        usageStats = UsageStatsModel(cacheURL: supportURL.appendingPathComponent(UsageStatsScanner.cacheFileName))
         do {
             try FileManager.default.createDirectory(
                 at: supportURL, withIntermediateDirectories: true,

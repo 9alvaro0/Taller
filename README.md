@@ -139,7 +139,10 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   trabajas (últimos 90 días); reparto por proyecto, modelo y herramienta; el bloque de 5 h en
   curso; y las conversaciones más grandes (doble clic la retoma en una sesión). Todo sale de
   `~/.claude/projects`, solo lectura y sin red; la primera vez tarda unos segundos en leerlo y
-  luego solo lee lo añadido. Algunas cifras son aproximadas:
+  luego solo lee lo añadido. Lo leído se guarda en
+  `~/Library/Application Support/Taller/usage-stats-cache.plist` (nunca en `~/.claude`), así que
+  al volver a abrir Taller las cifras salen al momento; borrarla solo hace que se lea todo otra
+  vez. Algunas cifras son aproximadas:
   - *Proyecto*: la carpeta donde se abrió la conversación, aunque Claude haga `cd` después.
   - *Claude trabajando*: de cada prompt al último mensaje de Claude antes del siguiente prompt,
     cortando en huecos de más de 10 min sin mensajes (esperas de permisos, pausas).

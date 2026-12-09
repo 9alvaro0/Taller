@@ -6,7 +6,7 @@ extension TokenUsage {
 }
 
 /// Un mensaje del asistente en los transcripts, ya sin duplicados (uno por `message.id`).
-public struct AssistantRecord: Equatable, Sendable {
+public struct AssistantRecord: Equatable, Sendable, Codable {
     public var time: Date
     /// `sessionId`: la conversación. Los subagentes llevan el de la conversación que los lanzó.
     public var session: String
@@ -22,14 +22,14 @@ public struct AssistantRecord: Equatable, Sendable {
 
 /// Un prompt del usuario: mensaje `type: "user"` que no es resultado de herramienta, ni metadato,
 /// ni de un subagente, ni salida de una orden (`<command-name>…`).
-public struct PromptRecord: Equatable, Sendable {
+public struct PromptRecord: Equatable, Sendable, Codable {
     public var time: Date
     public var session: String
     public var folder: String
 }
 
 /// Lo que hace falta para titular una conversación, como `ConversationHistory`.
-public struct ConversationTitle: Equatable, Sendable {
+public struct ConversationTitle: Equatable, Sendable, Codable {
     public var custom: String?
     public var ai: String?
     public var firstPrompt: String?
@@ -43,7 +43,7 @@ public struct ConversationTitle: Equatable, Sendable {
 }
 
 /// Todo lo leído de los transcripts, sin agregar.
-public struct UsageData: Equatable, Sendable {
+public struct UsageData: Equatable, Sendable, Codable {
     public var messages: [String: AssistantRecord] = [:]
     /// Por `uuid` de la línea, para no contar dos veces un fichero que se relee.
     public var prompts: [String: PromptRecord] = [:]
@@ -52,7 +52,12 @@ public struct UsageData: Equatable, Sendable {
     /// Por `sessionId`: carpeta donde se abrió la conversación (el `cwd` de su primer mensaje).
     /// Claude Code puede hacer `cd` a una subcarpeta y cambiar el `cwd` de los mensajes
     /// siguientes; así esos tokens siguen contando para el proyecto y no para la subcarpeta.
-    var origins: [String: (time: Date, folder: String)] = [:]
+    var origins: [String: SessionOrigin] = [:]
+
+    struct SessionOrigin: Equatable, Sendable, Codable {
+        var time: Date
+        var folder: String
+    }
 
     public init() {}
 
@@ -67,12 +72,7 @@ public struct UsageData: Equatable, Sendable {
 
     mutating func noteOrigin(session: String, time: Date, folder: String) {
         guard !folder.isEmpty, origins[session].map({ time < $0.time }) ?? true else { return }
-        origins[session] = (time, folder)
-    }
-
-    public static func == (a: UsageData, b: UsageData) -> Bool {
-        a.messages == b.messages && a.prompts == b.prompts && a.titles == b.titles
-            && a.origins.mapValues(\.folder) == b.origins.mapValues(\.folder)
+        origins[session] = SessionOrigin(time: time, folder: folder)
     }
 }
 
@@ -83,9 +83,12 @@ public struct UsageData: Equatable, Sendable {
 public struct UsageStatsScanner: Sendable {
     public let root: URL
     let chunkSize: Int
-    private var offsets: [String: UInt64] = [:]
-    private var seenSizes: [String: UInt64] = [:]
-    public private(set) var data = UsageData()
+    var offsets: [String: UInt64] = [:]
+    var seenSizes: [String: UInt64] = [:]
+    /// Por fichero, su número de inodo: si cambia, el fichero se sustituyó por otro (aunque sea
+    /// más grande) y se relee desde el principio en vez de seguir en un offset que ya no vale.
+    var fileIDs: [String: UInt64] = [:]
+    public internal(set) var data = UsageData()
 
     public init(root: URL = DailyUsageScanner.defaultRoot) {
         self.init(root: root, chunkSize: ChunkedLineReader.defaultChunkSize)
@@ -96,10 +99,11 @@ public struct UsageStatsScanner: Sendable {
         self.chunkSize = chunkSize
     }
 
-    /// Lee lo nuevo de cada fichero. Devuelve `true` si algo ha cambiado.
+    /// Lee lo nuevo de cada fichero. Devuelve `true` si algo ha cambiado (datos o hasta dónde se
+    /// ha leído), es decir, si merece la pena volver a guardar la caché.
     @discardableResult
     public mutating func update() -> Bool {
-        let before = data
+        let before = (data, offsets, seenSizes, fileIDs)
         let keys: [URLResourceKey] = [.isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return false }
@@ -107,7 +111,7 @@ public struct UsageStatsScanner: Sendable {
             guard (try? url.resourceValues(forKeys: Set(keys)))?.isRegularFile == true else { continue }
             read(url)
         }
-        return data != before
+        return data != before.0 || offsets != before.1 || seenSizes != before.2 || fileIDs != before.3
     }
 
     private mutating func read(_ url: URL) {
@@ -117,11 +121,14 @@ public struct UsageStatsScanner: Sendable {
         let size = (try? handle.seekToEnd()) ?? 0
         var offset = offsets[path] ?? 0
         var seen = seenSizes[path] ?? 0
-        if size < seen {
-            // Reescrito: se relee entero; ids y uuids ya vistos no suman dos veces.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let fileID = (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
+        if size < seen || (fileID != nil && fileIDs[path] != nil && fileIDs[path] != fileID) {
+            // Reescrito o sustituido: se relee entero; ids y uuids ya vistos no suman dos veces.
             offset = 0
             seen = 0
         }
+        if let fileID { fileIDs[path] = fileID }
         guard size > seen else { return }
         let fallbackSession = url.deletingPathExtension().lastPathComponent
         let result = ChunkedLineReader.read(handle, from: offset, to: size, chunkSize: chunkSize,

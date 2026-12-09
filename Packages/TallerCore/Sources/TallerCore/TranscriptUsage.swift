@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tokens que ha usado una conversación de Claude Code.
-public struct TokenUsage: Equatable, Sendable {
+public struct TokenUsage: Equatable, Sendable, Codable {
     public var input = 0
     public var output = 0
     public var cacheRead = 0

@@ -126,6 +126,8 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 - [ ] Clic en `Hoy N`, Ventana › *Estadísticas* (⌘⇧U), ⌘K › *Estadísticas* y la barra de menús › *Estadísticas…* abren la misma ventana (no una segunda); ⌘⇧U no hace nada más en la ventana principal.
 - [ ] La primera vez sale "Leyendo los transcripts de Claude Code…" y la interfaz de Taller sigue respondiendo mientras tanto; luego aparecen las cifras.
+- [ ] Tras eso existe `~/Library/Application Support/Taller/usage-stats-cache.plist` (permisos `-rw-------`). Salir, reabrir Taller y abrir Estadísticas: las cifras salen al momento y cuadran con las de antes más lo nuevo.
+- [ ] Borrar esa caché con Taller cerrada: al reabrir, Estadísticas vuelve a leerlo todo y enseña las mismas cifras.
 - [ ] Hoy / 7 días / 30 días / Año cambian las seis cifras, las barras (24 por hora, 7 o 30 por día, 12 por mes) y las tarjetas de proyecto, modelo y herramientas; el heatmap anual y "Cuándo trabajas" no cambian.
 - [ ] `Tokens nuevos` de Hoy coincide con `Hoy N` de la barra lateral; el % frente al periodo anterior sale verde si sube y rojo si baja.
 - [ ] Pasar el ratón por un día del heatmap, una celda de "Cuándo trabajas" o una barra enseña el día o la hora y los tokens o prompts.
