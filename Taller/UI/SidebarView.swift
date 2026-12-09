@@ -16,7 +16,6 @@ struct SidebarView: View {
     @State private var dragging: UUID?
     /// Tarea que limpia `dragging` al soltar el botón; se cancela al empezar otro arrastre.
     @State private var dragReset: Task<Void, Never>?
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -203,7 +202,7 @@ struct SidebarView: View {
             lines += top.map { "\($0.name): \(SessionText.tokens($0.usage.input + $0.usage.output + $0.usage.cacheCreation))" }
         }
         lines += ["", "Clic para ver las estadísticas (⌘⇧U)"]
-        return Button { openWindow(id: StatsWindow.id) } label: {
+        return Button(action: actions.toggleStats) {
             Text("Hoy \(SessionText.tokens(usage.fresh))")
                 .font(Theme.chrome(11))
                 .monospacedDigit()

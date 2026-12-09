@@ -22,7 +22,6 @@ struct MenuBarLabel: View {
 struct MenuBarMenu: View {
     let model: AppModel
     let actions: AppActions
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // El menú se construye al abrirlo: "hace N min" se calcula en ese momento.
@@ -57,7 +56,7 @@ struct MenuBarMenu: View {
             Text("Hoy \(SessionText.tokens(usage.fresh)) tokens de Claude Code")
         }
         Button("Estadísticas…") {
-            openWindow(id: StatsWindow.id)
+            actions.showStats()
             NSApp.activate()
         }
         Divider()

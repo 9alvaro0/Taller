@@ -34,14 +34,6 @@ struct TallerApp: App {
             TallerCommands(model: model, actions: actions, updater: updater)
         }
 
-        // Sale sola en el menú Ventana, con su atajo.
-        Window("Estadísticas", id: StatsWindow.id) {
-            StatsView(stats: model.usageStats, app: model)
-                .frame(minWidth: 980, minHeight: 640)
-        }
-        .defaultSize(width: 1280, height: 900)
-        .keyboardShortcut("u", modifiers: [.command, .shift])
-
         Settings {
             SettingsView(player: player, updater: updater)
         }
@@ -98,6 +90,9 @@ private struct TallerCommands: Commands {
                 .keyboardShortcut("-")
             Button("Tamaño real") { model.resetFontSize() }
                 .keyboardShortcut("0")
+            Divider()
+            Button(actions.window.statsOpen ? "Volver a las sesiones" : "Estadísticas", action: actions.toggleStats)
+                .keyboardShortcut("u", modifiers: [.command, .shift])
             Divider()
         }
 

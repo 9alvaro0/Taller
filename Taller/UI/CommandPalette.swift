@@ -13,7 +13,6 @@ struct CommandPalette: View {
     @State private var highlightedID: String?
     @State private var keyMonitor = PaletteKeyMonitor()
     @FocusState private var fieldFocused: Bool
-    @Environment(\.openWindow) private var openWindow
 
     private static let newSessionTitle = "Nueva sesión…"
 
@@ -345,7 +344,7 @@ struct CommandPalette: View {
             if let id = actions.focusedID { actions.resumeConversation(from: id) }
         case .stats:
             close()
-            openWindow(id: StatsWindow.id)
+            actions.showStats()
         case .prompt(let text, _): actions.sendPrompt(text)
         }
     }

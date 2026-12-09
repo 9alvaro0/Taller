@@ -92,7 +92,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘J | Mostrar u ocultar una shell en la carpeta de la sesión, debajo de Claude Code |
 | ⌘⇧D | Mostrar u ocultar el panel de cambios de la sesión con foco |
 | ⌘⇧R | Retomar una conversación antigua de la carpeta de la sesión con foco |
-| ⌘⇧U | Ventana de Estadísticas: uso de Claude Code por días, horas, proyectos, modelos y herramientas |
+| ⌘⇧U | Estadísticas (otra vez para volver a las sesiones): uso de Claude Code por días, horas, proyectos, modelos y herramientas |
 | ⌘F | Buscar en el scrollback de la terminal con foco (↵ / ⌘G más arriba, ⇧↵ / ⌘⇧G más abajo, esc cierra) |
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
@@ -131,8 +131,9 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   salida y caché escrita) de Claude Code desde las 00:00, también lo lanzado fuera de Taller y los
   subagentes. La ayuda da el desglose y los proyectos con más uso. Se lee de `~/.claude/projects`,
   solo lectura. Un clic abre las Estadísticas.
-- **Estadísticas (⌘⇧U, menú Ventana, ⌘K, clic en `Hoy N` o la barra de menús)**: una ventana
-  aparte con el uso de Claude Code en este Mac (también fuera de Taller y los subagentes) para
+- **Estadísticas (⌘⇧U, menú Ver, ⌘K, clic en `Hoy N` o la barra de menús)**: ocupan la zona de
+  las terminales (que siguen vivas debajo; Esc, la ✕, ⌘⇧U o elegir una sesión vuelven a ellas)
+  con el uso de Claude Code en este Mac (también fuera de Taller y los subagentes) para
   Hoy, 7 días, 30 días o el último año: tokens nuevos frente al periodo anterior hasta la misma
   hora, caché leída, prompts, conversaciones, tiempo con Claude trabajando y parte de subagentes;
   heatmap del último año con rachas y día récord; barras por hora, día o mes; a qué horas

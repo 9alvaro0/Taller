@@ -194,6 +194,7 @@ struct ToolsCard: View {
 struct ConversationsCard: View {
     let rows: [ConversationStat]
     let app: AppModel
+    let actions: AppActions
 
     var body: some View {
         StatsCard(title: "Conversaciones más grandes", subtitle: "doble clic para retomarla en una sesión") {
@@ -229,8 +230,10 @@ struct ConversationsCard: View {
             NSSound.beep()
             return
         }
-        app.openConversation(folder: row.folder, conversationID: row.id)
-        AppDelegate.showMainWindow()
+        // Como elegir la sesión en la barra lateral: cierra Estadísticas y da el teclado a Claude.
+        if let id = app.openConversation(folder: row.folder, conversationID: row.id) {
+            actions.select(id)
+        }
     }
 }
 

@@ -178,6 +178,7 @@ struct PaneArea: View {
         // Con ⌘K o ⌘F abiertos el teclado es de su campo de texto, no de la terminal; con la
         // shell auxiliar activa, es de ella.
         let isFocused = pane?.isFocused == true && !window.paletteOpen && !window.newSessionOpen
+            && !window.statsOpen
             && !(window.findOpen && window.findFieldFocused)
             && !(session.auxVisible && session.auxFocused)
         TerminalHostView(
@@ -185,6 +186,8 @@ struct PaneArea: View {
             isVisible: isVisible,
             isFocused: isFocused,
             onFocusRequest: pane.map { p in {
+                // Con Estadísticas encima, el clic es suyo.
+                guard !window.statsOpen else { return }
                 actions.focus(p.id)
                 model.setAuxFocused(false, id: session.id)
             } }
@@ -213,12 +216,14 @@ struct PaneArea: View {
                           height: max(0, auxArea.maxY - i.bottom - top))
         }()
         let isFocused = isVisible && pane?.isFocused == true && session.auxFocused && !window.paletteOpen && !window.newSessionOpen
+            && !window.statsOpen
             && !(window.findOpen && window.findFieldFocused)
         TerminalHostView(
             session: terminal,
             isVisible: isVisible,
             isFocused: isFocused,
             onFocusRequest: pane.map { p in {
+                guard !window.statsOpen else { return }
                 actions.focus(p.id)
                 model.setAuxFocused(true, id: session.id)
             } }

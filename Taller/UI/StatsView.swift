@@ -2,47 +2,74 @@ import AppKit
 import SwiftUI
 import TallerCore
 
-/// Ventana de Estadísticas: se abre desde «Hoy N» de la barra lateral, Ventana › Estadísticas
-/// (⌘⇧U), ⌘K y la barra de menús.
-enum StatsWindow {
-    static let id = "estadisticas"
-}
-
-/// Uso de Claude Code en este Mac: cifras del periodo, heatmaps, gráficas y conversaciones.
-struct StatsView: View {
+/// Estadísticas dentro de la ventana principal, en lugar de las terminales (que siguen vivas
+/// debajo). Se abre desde «Hoy N» de la barra lateral, Ver › Estadísticas (⌘⇧U), ⌘K y la barra
+/// de menús; se cierra con ⌘⇧U, Esc, la ✕ o eligiendo una sesión.
+struct StatsPage: View {
     let stats: UsageStatsModel
     let app: AppModel
+    let actions: AppActions
 
     var body: some View {
-        Group {
-            if let report = stats.report {
-                ScrollView {
-                    StatsContent(report: report, stats: stats, app: app)
-                        .frame(maxWidth: 1280)
-                        .padding(.horizontal, 32)
-                        .padding(.top, 24)
-                        .padding(.bottom, 40)
-                        .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            StatsTopBar(stats: stats, close: actions.closeStats)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            Group {
+                if let report = stats.report {
+                    ScrollView {
+                        StatsContent(report: report, stats: stats, app: app, actions: actions)
+                            .frame(maxWidth: 1280)
+                            .padding(.horizontal, 32)
+                            .padding(.top, 24)
+                            .padding(.bottom, 40)
+                            .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    StatsLoading()
                 }
-            } else {
-                StatsLoading()
             }
         }
         .background(Theme.background)
         .foregroundStyle(Theme.text)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                StatsRefreshButton(stats: stats)
-            }
-        }
-        .navigationTitle("Estadísticas")
+        // Tapa del todo las terminales de debajo, también para el ratón.
+        .contentShape(Rectangle())
+        .onExitCommand(perform: actions.closeStats)
+        // Otra sesión elegida por cualquier vía (⌘N, ⌘1…, menú, al retomar): se vuelve a ella.
+        .onChange(of: app.selectedID) { actions.closeStats() }
         .task {
-            // Mientras la ventana está abierta; al cerrarla se cancela.
+            // Mientras se ve; al cerrarla se cancela.
             while !Task.isCancelled {
                 stats.refresh()
                 try? await Task.sleep(for: UsageStatsModel.refreshInterval)
             }
         }
+    }
+}
+
+/// Misma altura que la barra de la sesión, para que no salte al cambiar.
+private struct StatsTopBar: View {
+    let stats: UsageStatsModel
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Estadísticas")
+                .font(Theme.chrome(14, .semibold))
+            Spacer(minLength: 0)
+            StatsRefreshButton(stats: stats)
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.secondaryText)
+            .help("Volver a las sesiones (⌘⇧U o Esc)")
+            .accessibilityLabel("Cerrar estadísticas")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: Theme.toolbarHeight)
     }
 }
 
@@ -96,6 +123,7 @@ struct StatsContent: View {
     let report: UsageReport
     let stats: UsageStatsModel
     let app: AppModel
+    let actions: AppActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -114,7 +142,7 @@ struct StatsContent: View {
                 ModelsCard(models: report.models, block: report.block)
                 ToolsCard(tools: report.tools)
             }
-            ConversationsCard(rows: report.largest, app: app)
+            ConversationsCard(rows: report.largest, app: app, actions: actions)
         }
     }
 }

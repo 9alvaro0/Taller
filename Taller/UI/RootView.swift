@@ -14,6 +14,8 @@ final class WindowState {
     @ObservationIgnored let changes = ChangesModel()
     /// Buscador de ⌘N abierto.
     var newSessionOpen = false
+    /// Estadísticas (⌘⇧U) en lugar de las terminales. Siguen vivas debajo, sin teclado.
+    var statsOpen = false
 
     // MARK: ⌘F
 
@@ -146,6 +148,7 @@ struct AppActions {
     func select(_ id: UUID) {
         model.select(id)
         window.focusedPane = .primary
+        window.statsOpen = false
         dismissOverlays()
         // Al cambiar de sesión lo normal es escribirle a Claude, no seguir buscando.
         window.findOpen = false
@@ -424,6 +427,26 @@ struct AppActions {
         guard windowIsVisible else { return }
         window.changesOpen.toggle()
     }
+
+    /// Estadísticas en la ventana principal, en lugar de las terminales. Con la ventana
+    /// cerrada, la vuelve a mostrar.
+    func showStats() {
+        showWindowIfHidden()
+        dismissOverlays()
+        window.findOpen = false
+        window.changesOpen = false
+        window.statsOpen = true
+    }
+
+    /// Vuelve a las terminales.
+    func closeStats() {
+        window.statsOpen = false
+    }
+
+    /// ⌘⇧U y clic en «Hoy N».
+    func toggleStats() {
+        if window.statsOpen && windowIsVisible { closeStats() } else { showStats() }
+    }
 }
 
 /// Raíz de la ventana: barra lateral, barra superior, paneles y ⌘K.
@@ -458,6 +481,13 @@ struct RootView: View {
             PaneArea(model: model, window: window, actions: actions)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Encima y no en lugar de las terminales: quitarlas o esconderlas cambiaría el tamaño
+        // de su PTY. Mientras tanto no tienen el teclado (`PaneArea`).
+        .overlay {
+            if window.statsOpen {
+                StatsPage(stats: model.usageStats, app: model, actions: actions)
+            }
+        }
     }
 
     private func changesPanel(_ session: SessionModel) -> some View {
