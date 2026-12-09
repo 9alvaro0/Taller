@@ -117,3 +117,13 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Apariencia oscura, clara y del sistema cambian al momento.
 - [ ] Clic derecho › *Argumentos de Claude Code…* (p. ej. `--model opus`) se aplica la próxima vez que se abre Claude Code.
 - [ ] Ajustes › Mostrar en Finder abre la carpeta de `taller.log`.
+
+## Actualizaciones
+
+- [ ] Ajustes muestra la versión instalada (`Versión 1.8 (8)`).
+- [ ] *Taller › Buscar actualizaciones…* responde: o "estás al día" o el aviso con las novedades, en español.
+- [ ] El aviso no ofrece instalar automáticamente las siguientes versiones.
+- [ ] Ajustes › *Buscar actualizaciones automáticamente* se conserva al reabrir.
+- [ ] Con sesiones activas, *Instalar y volver a abrir* pasa por el aviso de salida; si se cancela, Taller sigue abierta.
+- [ ] Tras actualizar, Taller se reabre sola en la versión nueva y las sesiones se retoman.
+- [ ] Sin red, *Buscar actualizaciones…* muestra un error y la app sigue funcionando.

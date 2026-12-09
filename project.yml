@@ -1,6 +1,8 @@
 name: Taller
 options:
   bundleIdPrefix: local.taller
+  # La app solo está en español: así Sparkle y los menús del sistema salen en español.
+  developmentLanguage: es
   deploymentTarget:
     macOS: "14.0"
 packages:
@@ -9,12 +11,19 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     from: 1.99.5
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    # scripts/release.sh sube estas dos al publicar; no tocarlas a mano.
+    MARKETING_VERSION: "1.7"
+    CURRENT_PROJECT_VERSION: "7"
+    # Clave pública EdDSA con la que Sparkle valida las actualizaciones (la privada vive en el
+    # llavero de quien publica, nunca en el repo).
+    SPARKLE_PUBLIC_KEY: "z8y0eYMQ60Dzx/9oTNvjNtj6NG+1L5TArVPkD66CeMQ="
 targets:
   # Este target existe solo para colocar el helper en Taller.app/Contents/Helpers:
   # XcodeGen no puede embeber un producto ejecutable de SwiftPM. Compila el mismo
@@ -44,6 +53,8 @@ targets:
         product: TallerCore
       - package: SwiftTerm
         product: SwiftTerm
+      - package: Sparkle
+        product: Sparkle
       - target: taller-hook
         embed: true
         link: false
@@ -68,6 +79,12 @@ targets:
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Actualizaciones (Sparkle): el appcast es un fichero de la última release de GitHub.
+        # Comprueba sola, pero nunca descarga ni instala sin que el usuario lo decida.
+        SUFeedURL: https://github.com/MarioB03/Taller/releases/latest/download/appcast.xml
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: true
+        SUAllowsAutomaticUpdates: false
         # Permiso de Automatización para controlar la app de Spotify o Música (reproductor de la barra lateral).
         NSAppleEventsUsageDescription: "Taller controla la reproducción de Spotify o Apple Music (reproducir, pausar, cambiar de canción) y muestra lo que suena."
         UTExportedTypeDeclarations:

@@ -7,6 +7,7 @@ struct TallerApp: App {
     @State private var model = TallerApp.makeModel()
     @State private var windowState = WindowState()
     @State private var player = PlayerModel()
+    @State private var updater = UpdaterModel()
     @AppStorage(TallerApp.menuBarIconKey) private var showMenuBarIcon = true
 
     /// Clave de UserDefaults del icono de la barra de menús.
@@ -30,11 +31,11 @@ struct TallerApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
-            TallerCommands(model: model, actions: actions)
+            TallerCommands(model: model, actions: actions, updater: updater)
         }
 
         Settings {
-            SettingsView(player: player)
+            SettingsView(player: player, updater: updater)
         }
 
         MenuBarExtra(isInserted: $showMenuBarIcon) {
@@ -50,8 +51,15 @@ struct TallerApp: App {
 private struct TallerCommands: Commands {
     let model: AppModel
     let actions: AppActions
+    let updater: UpdaterModel
 
     var body: some Commands {
+        // Menú Taller, debajo de "Acerca de Taller".
+        CommandGroup(after: .appInfo) {
+            Button("Buscar actualizaciones…", action: updater.checkForUpdates)
+                .disabled(!updater.canCheckForUpdates)
+        }
+
         // En el grupo de "Nuevo", antes de "Cerrar": así ⌘W cierra la sesión y no la ventana.
         CommandGroup(replacing: .newItem) {
             Button("Nueva sesión…", action: actions.newSession)
