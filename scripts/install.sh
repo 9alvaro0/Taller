@@ -37,6 +37,19 @@ if [[ ! -d "$built" ]]; then
     exit 1
 fi
 
+# Con el certificado propio (scripts/crear-certificado.sh), macOS conserva los permisos de
+# Automatización entre instalaciones; sin él se queda la firma ad-hoc de Xcode.
+source scripts/firma.sh
+if taller_has_sign_identity; then
+    echo "Firmando con \"$taller_sign_name\"…"
+    if ! taller_sign_app "$built"; then
+        echo "No se ha podido firmar la app con \"$taller_sign_name\"." >&2
+        exit 1
+    fi
+else
+    echo "Sin certificado propio: firma ad-hoc (macOS puede volver a pedir los permisos de música)."
+fi
+
 # /Applications si se puede escribir en ella (usuario administrador); si no, ~/Applications,
 # que no necesita permisos y macOS trata igual (Spotlight, Launchpad, Dock).
 # TALLER_INSTALL_DIR solo para probar el script sin tocar ninguna de las dos.

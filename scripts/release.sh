@@ -94,6 +94,17 @@ if ! $dry_run; then
     fi
 fi
 
+# Siempre el mismo certificado (scripts/firma.sh): si una versión sale con otra firma, macOS
+# vuelve a pedir los permisos de Automatización a quien actualice.
+source scripts/firma.sh
+sign=true
+if ! taller_has_sign_identity; then
+    $dry_run || fail "No tienes el certificado \"$taller_sign_name\" en tu llavero. Créalo con" \
+        "scripts/crear-certificado.sh o tráelo de su copia con --importar."
+    echo "Aviso: sin el certificado \"$taller_sign_name\"; con --dry-run se deja la firma ad-hoc."
+    sign=false
+fi
+
 current=$(setting MARKETING_VERSION)
 build=$(setting CURRENT_PROJECT_VERSION)
 public_key=$(setting SPARKLE_PUBLIC_KEY)
@@ -161,6 +172,10 @@ built_version=$(defaults read "$PWD/$built/Contents/Info" CFBundleShortVersionSt
 [[ "$built_version" == "$version" ]] || fail "La app compilada dice $built_version, no $version."
 archs=$(lipo -archs "$built/Contents/MacOS/Taller")
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "La app no ha salido universal (solo $archs)."
+if $sign; then
+    echo "Firmando con \"$taller_sign_name\"…"
+    taller_sign_app "$built" || fail "No se ha podido firmar la app con \"$taller_sign_name\"."
+fi
 
 # --- 4. Notas -------------------------------------------------------------------------------
 
