@@ -267,14 +267,18 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
 final class TallerTerminalView: LocalProcessTerminalView {
     var onKeypress: (() -> Void)?
 
+    /// Ficheros e imágenes (ver "Arrastrar y pegar").
+    private static let draggedTypes: [NSPasteboard.PasteboardType] =
+        [.fileURL] + NSImage.imageTypes.map { NSPasteboard.PasteboardType($0) }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(Self.draggedTypes)
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(Self.draggedTypes)
     }
 
     // MARK: Apariencia
@@ -328,26 +332,77 @@ final class TallerTerminalView: LocalProcessTerminalView {
         }
     }
 
-    // MARK: Arrastrar ficheros
+    // MARK: Arrastrar y pegar ficheros e imágenes
+
+    /// Al arrastrar o pegar ficheros (también los copiados en Finder con ⌘C) se pega su ruta.
+    /// Una imagen que no es un fichero (la miniatura de una captura, una imagen de un
+    /// navegador o copiada) se guarda en PNG (`PastedImages`) y se pega la ruta de esa copia:
+    /// Claude Code la adjunta como imagen.
+    private enum PasteContent {
+        case files([URL])
+        case image(NSImage)
+    }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        fileURLs(from: sender).isEmpty ? [] : .copy
+        content(of: sender.draggingPasteboard, preferText: false) == nil ? [] : .copy
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        fileURLs(from: sender).isEmpty ? [] : .copy
+        content(of: sender.draggingPasteboard, preferText: false) == nil ? [] : .copy
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let urls = fileURLs(from: sender)
-        guard !urls.isEmpty else { return false }
-        send(txt: urls.map { ShellQuote.quote($0.path) }.joined(separator: " ") + " ")
+        guard let content = content(of: sender.draggingPasteboard, preferText: false) else { return false }
+        return insert(content)
+    }
+
+    /// ⌘V: ficheros e imágenes como al arrastrar; el texto, como siempre.
+    override func paste(_ sender: Any) {
+        if let content = content(of: .general, preferText: true), insert(content) { return }
+        super.paste(sender)
+    }
+
+    /// Qué pegar de `pasteboard`, o `nil` si no hay ficheros ni imagen. Con `preferText` (⌘V)
+    /// una imagen que viene con texto (p. ej. copiada de una página junto a su texto) se deja
+    /// al pegado normal de texto.
+    private func content(of pasteboard: NSPasteboard, preferText: Bool) -> PasteContent? {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            return .files(urls)
+        }
+        if preferText, pasteboard.string(forType: .string) != nil { return nil }
+        guard NSImage.canInit(with: pasteboard),
+              let image = pasteboard.readObjects(forClasses: [NSImage.self])?.first as? NSImage else { return nil }
+        return .image(image)
+    }
+
+    private func insert(_ content: PasteContent) -> Bool {
+        let paths: [String]
+        switch content {
+        case .files(let urls):
+            paths = urls.map(\.path)
+        case .image(let image):
+            guard let png = Self.pngData(image) else {
+                AppLog.error("No se ha podido convertir la imagen pegada a PNG", category: "Terminal")
+                return false
+            }
+            do {
+                paths = [try PastedImages.standard.save(png: png).path]
+            } catch {
+                AppLog.error("No se ha podido guardar la imagen pegada: \(error.localizedDescription)", category: "Terminal")
+                return false
+            }
+        }
+        let text = PastedImages.pasteText(paths: paths)
+        // Como un pegado (bracketed paste si el programa lo pidió, como Claude Code), no como
+        // lo que se teclea: así Claude Code reconoce la ruta de una imagen y la adjunta.
+        pasteText(text)
         return true
     }
 
-    private func fileURLs(from info: any NSDraggingInfo) -> [URL] {
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        return info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    private static func pngData(_ image: NSImage) -> Data? {
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
     }
 
     // MARK: Enlaces

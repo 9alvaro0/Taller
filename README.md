@@ -175,6 +175,12 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Shell auxiliar (⌘J)**: una shell normal en la carpeta de la sesión, debajo de Claude Code,
   para tests o git. Ocultarla no la cierra; se cierra con la sesión o con `exit`. Un clic elige
   qué terminal tiene el teclado.
+- **Ficheros e imágenes en la terminal**: arrastrar ficheros o pegarlos con ⌘V después de
+  copiarlos en Finder escribe sus rutas. Una imagen que no es un fichero (la miniatura de una
+  captura, una imagen arrastrada o copiada de un navegador) se guarda en PNG en
+  `$TMPDIR/Taller/imagenes` y se pega su ruta, que Claude Code adjunta como imagen. Esas copias se
+  borran a los 7 días (y macOS vacía la carpeta al reiniciar). Con texto en el portapapeles, ⌘V
+  pega el texto como siempre.
 - **Prompts rápidos (⌘K)**: con Claude Code abierto, ⌘K ofrece enviar `/compact`, `/clear`,
   `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
 - **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o
