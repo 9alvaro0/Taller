@@ -177,4 +177,89 @@ import Testing
         let newDiff = try #require(await GitChanges.diff(root: root, file: new))
         #expect(newDiff.lines.map(\.text) == ["n"])
     }
+
+    // MARK: Ficheros sin seguimiento que no son ficheros normales
+
+    private func tempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Un enlace nuevo se enseña como lo guarda git: su destino, no lo que hay al otro lado.
+    @Test func enlaceSimbolicoHaciaFueraDelRepoNoSeSigue() async throws {
+        let outside = try tempDir()
+        let repo = try tempDir()
+        defer {
+            try? FileManager.default.removeItem(at: outside)
+            try? FileManager.default.removeItem(at: repo)
+        }
+        let secret = outside.appendingPathComponent("secreto.txt")
+        try Data("CONTENIDO PRIVADO\n".utf8).write(to: secret)
+        try git(["init"], in: repo)
+        try FileManager.default.createSymbolicLink(atPath: repo.appendingPathComponent("enlace.txt").path,
+                                                   withDestinationPath: secret.path)
+
+        guard case .files(let root, let files) = await GitChanges.list(at: repo) else {
+            Issue.record("no devolvió ficheros")
+            return
+        }
+        let link = try #require(files.first { $0.path == "enlace.txt" })
+        #expect(link.kind == .untracked)
+        let diff = try #require(await GitChanges.diff(root: root, file: link))
+        #expect(diff.lines.map(\.kind) == [.meta, .added])
+        #expect(diff.lines.last?.text == secret.path)
+        #expect(!diff.lines.contains { $0.text.contains("CONTENIDO PRIVADO") })
+    }
+
+    @Test func enlaceRotoORelativoSeEnsenaTalCual() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let link = dir.appendingPathComponent("roto")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "../no/existe")
+        let diff = try #require(GitChanges.readNewFile(link))
+        #expect(diff.lines.last == DiffLine(kind: .added, text: "../no/existe"))
+    }
+
+    /// Abrir un FIFO sin escritor no vuelve nunca: no se debe ni intentar.
+    @Test(.timeLimit(.minutes(1))) func fifoNoBloquea() async throws {
+        let repo = try tempDir()
+        defer { try? FileManager.default.removeItem(at: repo) }
+        try git(["init"], in: repo)
+        let fifo = repo.appendingPathComponent("tubo")
+        #expect(mkfifo(fifo.path, 0o644) == 0)
+
+        let direct = try #require(GitChanges.readNewFile(fifo))
+        #expect(direct.lines.map(\.kind) == [.meta])
+        #expect(direct.lines.first?.text.contains("FIFO") == true)
+
+        // Y por el camino entero, tal como lo pide el panel (git puede o no listar un FIFO).
+        let diff = try #require(await GitChanges.diff(root: repo, file: ChangedFile(path: "tubo", kind: .untracked)))
+        #expect(diff.lines.map(\.kind) == [.meta])
+
+        // Un enlace a un FIFO tampoco: se enseña el enlace.
+        let link = repo.appendingPathComponent("enlace-al-tubo")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: fifo.path)
+        let linked = try #require(GitChanges.readNewFile(link))
+        #expect(linked.lines.last == DiffLine(kind: .added, text: fifo.path))
+    }
+
+    @Test func carpetaYFicheroQueNoExiste() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let folder = try #require(GitChanges.readNewFile(dir))
+        #expect(folder.lines.map(\.kind) == [.meta])
+        #expect(GitChanges.readNewFile(dir.appendingPathComponent("no-existe")) == nil)
+    }
+
+    @Test func ficheroNormalSeSigueLeyendoYCortando() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let small = dir.appendingPathComponent("a.txt")
+        try Data("uno\ndos\n".utf8).write(to: small)
+        #expect(GitChanges.readNewFile(small)?.lines.map(\.text) == ["uno", "dos"])
+        let big = dir.appendingPathComponent("grande.txt")
+        try Data(String(repeating: "linea\n", count: GitChanges.maxBytes / 6 + 100).utf8).write(to: big)
+        #expect(GitChanges.readNewFile(big)?.truncated == true)
+    }
 }
