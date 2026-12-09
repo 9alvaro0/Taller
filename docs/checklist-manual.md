@@ -14,6 +14,13 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] ⌘N: salen los recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`); ↵ abre la sesión; "Otra carpeta…" abre el Finder en esa carpeta.
 - [ ] Ajustes › Carpeta de proyectos: "Elegir…" cambia la carpeta y el siguiente ⌘N ya lista sus subcarpetas, sin reiniciar; "Restablecer" vuelve a `~/Desarrollo`; con una carpeta que ya no existe, ⌘N solo muestra los recientes.
 - [ ] Ajustes › Carpeta de proyectos con una ruta larga: la fila sigue en una línea, con la ruta recortada por el medio y completa en el tooltip.
+- [ ] ⌘N con el buscador vacío: una carpeta que no es un repo muestra una flecha a la derecha; → la despliega (sus subcarpetas salen debajo, más adentro), otra → baja a la primera hija, ← la pliega y ← sobre una hija sube a su carpeta. El resaltado no salta al desplegar. Los repos no tienen flecha y → no hace nada sobre ellos.
+- [ ] ⌘N con las carpetas de primer nivel también en recientes (abre antes una sesión en cada una): siguen saliendo bajo la carpeta de proyectos con su flecha y se despliegan; al desplegarlas, un repo que está en recientes también sale dentro. Un repo de primer nivel reciente sale solo en "Recientes". Al escribir, ninguna carpeta sale dos veces.
+- [ ] ⌘N: clic en la flecha despliega y pliega sin abrir sesión; clic en el resto de la fila abre la sesión. Una carpeta sin subcarpetas pierde la flecha y dice "sin subcarpetas".
+- [ ] ⌘N: ↵ sobre una carpeta de cualquier nivel (repo o no) abre la sesión ahí; ⌘↵ sobre un repo de un nivel interior con sesión abierta abre la hoja de worktree.
+- [ ] ⌘N escribiendo: primero salen los recientes y el primer nivel como antes, y debajo, en "Más adentro", los repos de niveles interiores con su ruta relativa y su rama; se puede buscar por un trozo de la ruta (`ios tienda`). ← y → mueven el cursor del texto. Al borrar el texto vuelve el árbol tal como estaba.
+- [ ] ⌘N con una carpeta de proyectos grande (por ejemplo la de usuario): escribir no bloquea la ventana y esc cierra al momento aunque la búsqueda no haya acabado.
+- [ ] ⌘K: ← y → siguen moviendo el cursor del campo de búsqueda.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.
 - [ ] Arrastrar una fila reordena la lista y los atajos.
