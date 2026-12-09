@@ -84,7 +84,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 
 | Atajo | Qué hace |
 |---|---|
-| ⌘N | Nueva sesión: buscador con tus recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`; ↵ abre, ⌘↵ en un worktree, "Otra carpeta…" abre el Finder) |
+| ⌘N | Nueva sesión: buscador con tus recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`; ↵ abre, ⌘↵ en un worktree, → y ← despliegan y pliegan una carpeta que no es un repo, escribir busca también los repos de más adentro, "Otra carpeta…" abre el Finder) |
 | ⌘1…⌘9 | Ir a la sesión N |
 | ⌘K | Buscador de sesiones y acciones |
 | ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
@@ -96,6 +96,13 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
 
+- **Repos a varios niveles (⌘N)**: si tus repos no cuelgan directamente de la carpeta de
+  proyectos (`Empresa/iOS/Apps/tienda`), con el buscador vacío → despliega la carpeta resaltada
+  y ← la pliega o sube a la que la contiene; ↵ abre la sesión en la carpeta resaltada, sea o no
+  un repo. Al escribir salen además, bajo *Más adentro*, los repos que coincidan por nombre,
+  ruta o rama. Esa búsqueda se hace una vez al empezar a escribir: baja hasta 6 niveles, no
+  entra en un repo ni en carpetas ocultas, paquetes, `node_modules`, `Pods`, `build` y
+  parecidas, y no sigue symlinks. Todo es de solo lectura.
 - **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
   misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
   retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.
@@ -139,8 +146,9 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
 - **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o
   ⌘K) crea `git worktree add` en una carpeta hermana (`ACME2` + `feat/login` →
-  `ACME2-feat-login`), con la rama nueva desde la actual si no existe, y abre una sesión en él
-  con los mismos argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
+  `ACME2-feat-login`), con la rama nueva desde la actual si no existe (si solo está en el
+  remoto, parte de ella y la sigue; no hace `fetch`), y abre una sesión en él con los mismos
+  argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
   hace `git worktree remove` (git se niega si hay cambios sin commitear; la rama se conserva).
 - **Historial de la terminal** (Ajustes): cada terminal guarda 10.000 líneas para subir a leer y
   buscar con ⌘F (1.000, 5.000, 10.000 o 50.000). Se aplica sin reabrir; al reducirlo se pierden
