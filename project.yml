@@ -23,7 +23,7 @@ settings:
     CURRENT_PROJECT_VERSION: "7"
     # Clave pública EdDSA con la que Sparkle valida las actualizaciones (la privada vive en el
     # llavero de quien publica, nunca en el repo).
-    SPARKLE_PUBLIC_KEY: ""
+    SPARKLE_PUBLIC_KEY: "z8y0eYMQ60Dzx/9oTNvjNtj6NG+1L5TArVPkD66CeMQ="
 targets:
   # Este target existe solo para colocar el helper en Taller.app/Contents/Helpers:
   # XcodeGen no puede embeber un producto ejecutable de SwiftPM. Compila el mismo
