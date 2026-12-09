@@ -9,19 +9,23 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     /// Argumentos extra para `claude` en este repo (p. ej. `--model opus`), tal como los
     /// escribe el usuario: van a la línea de órdenes sin entrecomillar. `nil` si no hay.
     public var claudeArguments: String?
+    /// Nombre que el usuario le da a la sesión en la barra lateral; `nil` usa el de la carpeta.
+    public var customName: String?
 
     public init(
         id: UUID = UUID(),
         path: String,
         claudeSessionID: String? = nil,
         claudeWasRunning: Bool = false,
-        claudeArguments: String? = nil
+        claudeArguments: String? = nil,
+        customName: String? = nil
     ) {
         self.id = id
         self.path = path
         self.claudeSessionID = claudeSessionID
         self.claudeWasRunning = claudeWasRunning
         self.claudeArguments = Self.cleanArguments(claudeArguments)
+        self.customName = Self.cleanName(customName)
     }
 
     /// Una sola línea sin espacios sobrantes; vacío pasa a `nil`. Un salto de línea partiría la
@@ -31,6 +35,18 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         let oneLine = raw.components(separatedBy: .newlines).joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
         return oneLine.isEmpty ? nil : oneLine
+    }
+
+    /// Largo máximo del nombre propio: más no cabe en la fila de la barra lateral.
+    public static let maxNameLength = 60
+
+    /// Una sola línea sin espacios sobrantes y como mucho `maxNameLength` caracteres; vacío
+    /// pasa a `nil` (vuelve el nombre de la carpeta).
+    public static func cleanName(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let oneLine = raw.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        return oneLine.isEmpty ? nil : String(oneLine.prefix(maxNameLength))
     }
 
     /// Por qué estos argumentos romperían la orden de arranque, o `nil` si son válidos. Van
@@ -89,7 +105,7 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, path, claudeSessionID, claudeWasRunning, claudeArguments
+        case id, path, claudeSessionID, claudeWasRunning, claudeArguments, customName
     }
 
     /// Tolera ficheros antiguos: las claves opcionales que falten toman su valor por defecto.
@@ -100,5 +116,6 @@ public struct SessionRecord: Codable, Identifiable, Equatable, Sendable {
         claudeSessionID = try c.decodeIfPresent(String.self, forKey: .claudeSessionID)
         claudeWasRunning = try c.decodeIfPresent(Bool.self, forKey: .claudeWasRunning) ?? false
         claudeArguments = Self.cleanArguments(try c.decodeIfPresent(String.self, forKey: .claudeArguments))
+        customName = Self.cleanName(try c.decodeIfPresent(String.self, forKey: .customName))
     }
 }

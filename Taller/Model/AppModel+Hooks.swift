@@ -57,10 +57,13 @@ extension AppModel {
             setClaudeWasRunning(false, id: id)
         case .postToolUse:
             refreshGit(id)
-        case .stop:
+        case .stop, .stopFailure:
             refreshGit(id)
             refreshUsage(id)
             dailyUsage.refresh()
+        case .postCompact:
+            // El contexto acaba de bajar: el chip de % lo refleja sin esperar al `Stop`.
+            refreshUsage(id)
         default:
             break
         }

@@ -101,8 +101,6 @@ public enum ProjectFolders {
         Array(([path] + list.filter { $0 != path }).prefix(limit))
     }
 
-    /// Nombre visible de cada sesión: el de la carpeta y, si otra anterior en la lista es de la
-    /// misma carpeta, ` · N` (la segunda es `· 2`).
     /// Identifica una carpeta: ruta con los symlinks resueltos y, si el volumen no distingue
     /// mayúsculas, en minúsculas. Misma regla que `SessionRegistry.records(atPath:)`.
     public static func folderKey(_ path: String) -> String {
@@ -116,10 +114,17 @@ public enum ProjectFolders {
         return Set(groups.values.filter { $0.count > 1 }.flatMap { $0.map(\.id) })
     }
 
+    /// Nombre visible de cada sesión: el propio si se le dio uno o, si no, el de la carpeta y,
+    /// si otra anterior sin nombre propio es de la misma carpeta, ` · N` (la segunda es `· 2`).
     public static func displayNames(_ records: [SessionRecord]) -> [UUID: String] {
         var seen: [String: Int] = [:]
         var result: [UUID: String] = [:]
         for record in records {
+            // El nombre propio va tal cual y no cuenta para numerar las demás de la carpeta.
+            if let custom = record.customName {
+                result[record.id] = custom
+                continue
+            }
             let key = folderKey(record.path)
             let n = (seen[key] ?? 0) + 1
             seen[key] = n

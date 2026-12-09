@@ -32,6 +32,8 @@ final class WindowState {
     var pendingClose: UUID?
     /// Sesión cuyos argumentos de Claude Code se están editando (hoja abierta).
     var editingArguments: UUID?
+    /// Sesión a la que se está poniendo nombre (hoja abierta).
+    var renaming: UUID?
     /// Sesión desde cuyo repo se va a crear un worktree (hoja abierta).
     var worktreeSource: UUID?
     /// Sesión de cuya carpeta se elige una conversación que retomar (hoja abierta).
@@ -166,6 +168,14 @@ struct AppActions {
         dismissOverlays()
         window.findOpen = false
         window.editingArguments = id
+    }
+
+    /// Abre la hoja para ponerle nombre a la sesión.
+    func rename(_ id: UUID) {
+        guard windowIsVisible else { return }
+        dismissOverlays()
+        window.findOpen = false
+        window.renaming = id
     }
 
     /// ⌘F: abre la barra de búsqueda del panel con foco (o le devuelve el foco si ya está).
@@ -533,38 +543,7 @@ struct RootView: View {
         } message: { session in
             Text("Claude Code está trabajando en \(session.displayName). Si cierras la sesión, se detendrá.")
         }
-        .sheet(item: Binding(
-            get: { window.editingArguments.flatMap(model.session) },
-            set: { if $0 == nil { window.editingArguments = nil } }
-        )) { session in
-            ArgumentsSheet(
-                session: session,
-                initial: model.claudeArguments(for: session.id) ?? "",
-                onSave: { model.setClaudeArguments($0, for: session.id) }
-            )
-        }
-        .sheet(item: Binding(
-            get: { window.worktreeSource.flatMap(model.session) },
-            set: { if $0 == nil { window.worktreeSource = nil } }
-        )) { session in
-            WorktreeSheet(session: session) { branch in
-                let created = await model.createWorktree(from: session.id, branch: branch)
-                if created == nil { window.focusedPane = .primary }
-                return created
-            }
-        }
-        .sheet(item: Binding(
-            get: { window.resumeSource.flatMap(model.session) },
-            set: { if $0 == nil { window.resumeSource = nil } }
-        )) { session in
-            ConversationsSheet(
-                session: session,
-                openConversationIDs: model.openConversationIDs
-            ) { conversationID in
-                model.openConversation(folder: session.record.path, conversationID: conversationID)
-                window.focusedPane = .primary
-            }
-        }
+        .modifier(SessionSheets(model: model, window: window))
         .alert(
             "¿Eliminar el worktree?",
             isPresented: Binding(
@@ -592,5 +571,58 @@ struct RootView: View {
         } message: { message in
             Text(message)
         }
+    }
+}
+
+/// Hojas que actúan sobre una sesión (argumentos, nombre, worktree, retomar). Van aparte del
+/// `body` de `RootView` para que el compilador lo tipe en un tiempo razonable.
+private struct SessionSheets: ViewModifier {
+    let model: AppModel
+    let window: WindowState
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding(
+                get: { window.editingArguments.flatMap(model.session) },
+                set: { if $0 == nil { window.editingArguments = nil } }
+            )) { session in
+                ArgumentsSheet(
+                    session: session,
+                    initial: model.claudeArguments(for: session.id) ?? "",
+                    onSave: { model.setClaudeArguments($0, for: session.id) }
+                )
+            }
+            .sheet(item: Binding(
+                get: { window.renaming.flatMap(model.session) },
+                set: { if $0 == nil { window.renaming = nil } }
+            )) { session in
+                RenameSheet(
+                    session: session,
+                    initial: model.customName(for: session.id) ?? "",
+                    onSave: { model.setCustomName($0, for: session.id) }
+                )
+            }
+            .sheet(item: Binding(
+                get: { window.worktreeSource.flatMap(model.session) },
+                set: { if $0 == nil { window.worktreeSource = nil } }
+            )) { session in
+                WorktreeSheet(session: session) { branch in
+                    let created = await model.createWorktree(from: session.id, branch: branch)
+                    if created == nil { window.focusedPane = .primary }
+                    return created
+                }
+            }
+            .sheet(item: Binding(
+                get: { window.resumeSource.flatMap(model.session) },
+                set: { if $0 == nil { window.resumeSource = nil } }
+            )) { session in
+                ConversationsSheet(
+                    session: session,
+                    openConversationIDs: model.openConversationIDs
+                ) { conversationID in
+                    model.openConversation(folder: session.record.path, conversationID: conversationID)
+                    window.focusedPane = .primary
+                }
+            }
     }
 }

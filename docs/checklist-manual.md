@@ -34,6 +34,11 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Con Taller en segundo plano llega la notificación; un clic en ella abre esa sesión.
 - [ ] ⌘⇧A salta a la siguiente sesión que espera y da la vuelta al final.
 - [ ] El icono del Dock muestra cuántas sesiones esperan y se vacía al atenderlas.
+- [ ] `/compact` en una sesión: la fila dice "Compactando" y, al acabar, vuelve a parada con el % de contexto ya bajado.
+- [ ] Un error de la API (p. ej. sin red al enviar un prompt) lleva la sesión a "Necesitan tu atención" con el motivo.
+- [ ] Clic derecho › *Renombrar…*: el nombre nuevo sale en la fila, la barra superior, ⌘K, la barra de menús y los avisos; la ayuda de la fila dice la carpeta.
+- [ ] Renombrar una de dos sesiones de la misma carpeta: la otra pierde el `· 2`. Vaciar el nombre lo devuelve.
+- [ ] El nombre se conserva al cerrar y reabrir Taller.
 
 ## Barra de menús
 

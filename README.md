@@ -106,7 +106,14 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
   misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
   retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.
+- **Renombrar**: clic derecho en una sesión › *Renombrar…* (o menú Sesión) le da un nombre
+  propio en la barra lateral, los menús y los avisos; vacío vuelve al de la carpeta. La ayuda de
+  la fila sigue diciendo la carpeta.
 - **Grupo "Necesitan tu atención"**: cada sesión muestra desde cuándo espera ("· hace 4 min").
+  También entra una sesión cuyo turno ha fallado por un error de la API (límite de uso,
+  autenticación…), con el motivo y su aviso.
+- **Compactando**: mientras Claude Code compacta la conversación (`/compact` o automático), la
+  sesión lo dice en vez de "Pensando", y el % de contexto se actualiza al terminar.
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
   `--model opus`). Se añaden tal cual a la orden `claude` y se aplican la próxima vez que se abra.
 - **Contexto**: la barra superior muestra el % de la ventana de contexto que ocupa la

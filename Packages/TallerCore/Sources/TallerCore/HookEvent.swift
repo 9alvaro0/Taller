@@ -27,6 +27,12 @@ public enum HookEvent: Equatable, Sendable {
     case postToolUse
     case notification(message: String, isIdleReminder: Bool)
     case stop
+    /// Claude Code va a compactar la conversación (`/compact` o automático).
+    case preCompact
+    /// Ha terminado de compactar; `manual` si fue con `/compact` (no sigue ningún turno).
+    case postCompact(manual: Bool)
+    /// El turno terminó por un error de la API (límite de uso, autenticación…).
+    case stopFailure(message: String)
     case processExited
 
     /// Devuelve `nil` si el evento es desconocido o el JSON está roto.
@@ -41,6 +47,9 @@ public enum HookEvent: Equatable, Sendable {
             case "Stop": return .stop
             case "UserPromptSubmit": return .userPromptSubmit
             case "SessionEnd": return .processExited
+            case "PreCompact": return .preCompact
+            case "PostCompact": return .postCompact(manual: false)
+            case "StopFailure": return .stopFailure(message: failureMessage(nil))
             default: return nil
             }
         }
@@ -74,6 +83,12 @@ public enum HookEvent: Equatable, Sendable {
             return .notification(message: message, isIdleReminder: idle)
         case "Stop":
             return .stop
+        case "PreCompact":
+            return .preCompact
+        case "PostCompact":
+            return .postCompact(manual: json["trigger"] as? String == "manual")
+        case "StopFailure":
+            return .stopFailure(message: failureMessage(json["error"] as? String))
         case "SessionEnd":
             // Claude Code ha terminado (p. ej. `/exit`) aunque la shell siga viva.
             // `/clear` también dispara SessionEnd, pero Claude Code sigue abierto.
@@ -81,6 +96,20 @@ public enum HookEvent: Equatable, Sendable {
             return .processExited
         default:
             return nil
+        }
+    }
+
+    /// Texto del aviso para el `error` de `StopFailure`.
+    static func failureMessage(_ error: String?) -> String {
+        switch error {
+        case nil, "": return "La respuesta falló"
+        case "rate_limit": return "Has llegado al límite de uso"
+        case "authentication_failed": return "Falló la autenticación con Anthropic"
+        case "billing_error": return "Hay un problema con la facturación de tu cuenta"
+        case "server_error": return "Error en los servidores de Anthropic"
+        case "invalid_request": return "Anthropic rechazó la petición"
+        case "max_output_tokens": return "La respuesta superó el máximo de tokens de salida"
+        case let other?: return "La respuesta falló (\(other))"
         }
     }
 
