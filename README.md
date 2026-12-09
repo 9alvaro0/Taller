@@ -75,7 +75,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 
 | Atajo | Qué hace |
 |---|---|
-| ⌘N | Nueva sesión: buscador con tus recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`; ↵ abre, ⌘↵ en un worktree, "Otra carpeta…" abre el Finder) |
+| ⌘N | Nueva sesión: buscador con tus recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`; ↵ abre, ⌘↵ en un worktree, → y ← despliegan y pliegan una carpeta que no es un repo, escribir busca también los repos de más adentro, "Otra carpeta…" abre el Finder) |
 | ⌘1…⌘9 | Ir a la sesión N |
 | ⌘K | Buscador de sesiones y acciones |
 | ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
@@ -87,6 +87,13 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 | ⌘+ ⌘− ⌘0 | Tamaño del texto de las terminales |
 | ⌘W | Cerrar la sesión con foco |
 
+- **Repos a varios niveles (⌘N)**: si tus repos no cuelgan directamente de la carpeta de
+  proyectos (`Empresa/iOS/Apps/tienda`), con el buscador vacío → despliega la carpeta resaltada
+  y ← la pliega o sube a la que la contiene; ↵ abre la sesión en la carpeta resaltada, sea o no
+  un repo. Al escribir salen además, bajo *Más adentro*, los repos que coincidan por nombre,
+  ruta o rama. Esa búsqueda se hace una vez al empezar a escribir: baja hasta 6 niveles, no
+  entra en un repo ni en carpetas ocultas, paquetes, `node_modules`, `Pods`, `build` y
+  parecidas, y no sigue symlinks. Todo es de solo lectura.
 - **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
   misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
   retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.

@@ -316,6 +316,9 @@ struct CommandPalette: View {
             if let entry = list.first(where: { $0.id == highlightedID }) {
                 activate(entry)
             }
+        case .left, .right:
+            // Aquí no hay nada que desplegar: las flechas mueven el cursor del campo.
+            return false
         case .escape:
             close()
         }
@@ -342,11 +345,11 @@ struct CommandPalette: View {
     }
 }
 
-/// Intercepta ↑↓, ↵ y esc mientras ⌘K está abierto: el campo de texto de AppKit se
+/// Intercepta ↑↓, ←→, ↵ y esc mientras ⌘K está abierto: el campo de texto de AppKit se
 /// quedaría con las flechas y el escape antes de que llegaran a SwiftUI.
 @MainActor
 final class PaletteKeyMonitor {
-    enum Key { case up, down, enter, commandEnter, escape }
+    enum Key { case up, down, left, right, enter, commandEnter, escape }
 
     private var monitor: Any?
 
@@ -380,6 +383,8 @@ final class PaletteKeyMonitor {
         switch event.keyCode {
         case 126: return .up
         case 125: return .down
+        case 123: return .left
+        case 124: return .right
         case 36, 76: return .enter
         case 53: return .escape
         default: return nil
