@@ -2,13 +2,33 @@
 
 App nativa de macOS (SwiftUI) para lanzar y gestionar varias sesiones de Claude Code a la vez.
 
-## Requisitos
+## Instalar
 
-- macOS 14 o superior
-- Xcode (con Swift 6)
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+Con macOS 14 o superior, en la Terminal:
 
-## Compilar
+```sh
+curl -fsSL https://raw.githubusercontent.com/MarioB03/Taller/main/scripts/get.sh | bash
+```
+
+Descarga la última versión y la deja en `/Applications/Taller.app`, o en `~/Applications/Taller.app`
+si tu usuario no puede escribir en `/Applications` (no es administrador). No hace falta Xcode.
+
+### Actualizaciones
+
+Taller comprueba sola si hay versión nueva y avisa con las novedades; también desde
+*Taller › Buscar actualizaciones…*. Nunca se instala sola: al actualizar se reabre, y las
+sesiones se retoman como al reabrirla a mano. Se desactiva en Ajustes › *Buscar actualizaciones
+automáticamente*.
+
+- La app no está firmada con una cuenta de desarrollador de Apple: es probable que macOS vuelva a
+  pedir el permiso de Spotify o Música después de cada actualización.
+- Si la instaló un administrador en `/Applications` y la usa otro usuario, actualizar pide
+  credenciales de administrador.
+
+## Desarrollo
+
+Requisitos: Xcode (con Swift 6) y [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`).
 
 ```sh
 xcodegen generate
@@ -19,17 +39,37 @@ O abrir `Taller.xcodeproj` en Xcode y ejecutar el esquema `Taller`.
 
 Tests de la lógica: `swift test --package-path Packages/TallerCore`.
 
-### Instalar en /Applications
+### Instalar desde el código
 
 ```sh
 scripts/install.sh
 ```
 
-Compila en Release y sustituye `/Applications/Taller.app`, o `~/Applications/Taller.app` si tu
-usuario no puede escribir en `/Applications` (no es administrador). Si Taller está abierta, avisa
-y no toca nada; si la compilación falla, la versión instalada se queda como estaba.
+Compila en Release y sustituye la Taller instalada (mismas carpetas que arriba). Si Taller está
+abierta, avisa y no toca nada; si la compilación falla, la versión instalada se queda como estaba.
 
 Después de cada ronda de cambios, pasa la [lista de comprobación manual](docs/checklist-manual.md).
+
+### Publicar una versión
+
+```sh
+scripts/release.sh 1.9
+```
+
+Desde `main`, limpio y al día: sube la versión en `project.yml`, pasa los tests, compila en Release
+(universal), firma la actualización y crea la release en GitHub con `Taller.zip` y `appcast.xml`.
+Quien tiene Taller instalada la recibe sola.
+
+- `--dry-run` lo hace todo menos el commit, el push y la release: sirve para ver las notas.
+- Las notas salen de los commits `feat:` y `fix:` desde la versión anterior; `--notas fichero.md`
+  usa las tuyas (una lista con `- `).
+- Si falla al crear la release con la versión ya subida a `main`: `scripts/release.sh 1.9 --reanudar`.
+
+Las actualizaciones van firmadas con una clave EdDSA de [Sparkle](https://sparkle-project.org): la
+pública está en `project.yml` (`SPARKLE_PUBLIC_KEY`) y la privada, en el llavero de quien publica
+(se creó con `generate_keys`, que viene con el paquete de Sparkle). Guarda una copia fuera del
+repo (`generate_keys -x fichero`): si se pierde, las instalaciones existentes no aceptan más
+actualizaciones y hay que reinstalar con la orden de arriba.
 
 ## Atajos y funciones
 
@@ -139,9 +179,22 @@ anterior, reproducir/pausar y siguiente. La tarjeta toma el color dominante de l
 - La portada de Apple Music la entrega la propia app en local (sin red). Algunas canciones de
   streaming que no están en la biblioteca no la dan: la tarjeta sale con una portada neutra.
 
-### Única excepción a "cero red"
+## Red
 
-Taller no hace tráfico de red propio, con **una excepción aprobada**: descargar la portada del
+Taller no hace tráfico de red propio, con dos excepciones.
+
+### Actualizaciones
+
+Para saber si hay versión nueva, Taller descarga de vez en cuando (y al pulsar *Buscar
+actualizaciones…*) el fichero `appcast.xml` de la última release de `github.com/MarioB03/Taller`.
+El zip de la versión solo se descarga cuando aceptas instalarla. No se envía ningún dato tuyo ni
+del Mac (el perfil de sistema de Sparkle está desactivado). La comprobación automática se quita en
+Ajustes. El código está en `Taller/Model/UpdaterModel.swift`. Diseño:
+`docs/superpowers/specs/2026-12-09-versiones-y-actualizaciones-design.md`.
+
+### Portadas de Spotify
+
+La otra **excepción aprobada**: descargar la portada del
 disco que suena en Spotify desde la URL que da su app, y solo si el host es `i.scdn.co` o termina en
 `.scdn.co` (cualquier otro host se ignora). Se descarga sin cookies, sin credenciales, sin caché en
 disco y con un máximo de 2 MB, y se guarda solo en memoria. El código está en
