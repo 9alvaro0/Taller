@@ -13,6 +13,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 - [ ] ⌘N: salen los recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`); ↵ abre la sesión; "Otra carpeta…" abre el Finder en esa carpeta.
 - [ ] Ajustes › Carpeta de proyectos: "Elegir…" cambia la carpeta y el siguiente ⌘N ya lista sus subcarpetas, sin reiniciar; "Restablecer" vuelve a `~/Desarrollo`; con una carpeta que ya no existe, ⌘N solo muestra los recientes.
+- [ ] Ajustes › Carpeta de proyectos con una ruta larga: la fila sigue en una línea, con la ruta recortada por el medio y completa en el tooltip.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.
 - [ ] Arrastrar una fila reordena la lista y los atajos.
