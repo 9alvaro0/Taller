@@ -36,6 +36,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 ## Terminal
 
 - [ ] ⌘F busca en el scrollback: ↵ y ⌘G más arriba, ⇧↵ y ⌘⇧G más abajo, esc cierra.
+- [ ] Con el teclado en la shell de ⌘J, ⌘F busca en ella (la barra sale sobre la shell) y esc le devuelve el teclado; un clic en la otra terminal con la barra abierta pasa la búsqueda a esa y quita el resaltado de la anterior.
 - [ ] ⌘+ ⌘− ⌘0 cambian el tamaño del texto en todas las terminales, también en una shell de ⌘J ya abierta.
 - [ ] "Usar ⌥ como Meta" (Ajustes) se aplica sin reabrir, también en una shell de ⌘J ya abierta.
 - [ ] Con más de 500 líneas de salida (`seq 1 3000` en la shell de ⌘J) se puede subir hasta la primera y ⌘F la encuentra.

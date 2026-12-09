@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Barra de ⌘F sobre el panel con foco: busca en el scrollback de su terminal.
+/// Barra de ⌘F sobre el panel con foco: busca en el scrollback de la terminal que tiene el
+/// teclado (Claude Code o la shell auxiliar). Si el teclado pasa a la otra terminal del panel
+/// con la barra abierta, la búsqueda se va con él.
 ///
 /// Empieza por lo más reciente (abajo) y sube: ↵ y ⌘G van a la coincidencia de más arriba,
 /// ⇧↵ y ⌘⇧G a la de más abajo. Distingue mayúsculas solo si el texto tiene alguna. esc cierra
@@ -13,6 +15,9 @@ struct FindBar: View {
 
     @FocusState private var fieldFocused: Bool
     @State private var summary: (index: Int, total: Int) = (0, 0)
+    /// Terminal en la que se ha buscado por última vez: al cambiar `terminal` hay que quitarle
+    /// el resaltado, y para entonces la vista ya solo conoce la nueva.
+    @State private var searched: TerminalSession?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -57,9 +62,14 @@ struct FindBar: View {
             search()
         }
         .onDisappear {
+            searched?.clearSearch()
             terminal.clearSearch()
             window.findFieldFocused = false
         }
+        // El teclado ha pasado a la otra terminal del panel (clic, o la shell auxiliar se ha
+        // ocultado o cerrado): se limpia la anterior y se busca en la nueva. El foco no se toca:
+        // sigue en el campo o en la terminal que se acaba de pulsar.
+        .onChange(of: ObjectIdentifier(terminal)) { search() }
         .onChange(of: fieldFocused) { _, focused in window.findFieldFocused = focused }
         .onChange(of: window.findQuery) { search() }
         .onChange(of: window.findStep) { _, step in
@@ -85,6 +95,8 @@ struct FindBar: View {
 
     /// Texto nuevo: busca desde lo más reciente hacia arriba.
     private func search() {
+        if let searched, searched !== terminal { searched.clearSearch() }
+        searched = terminal
         terminal.clearSearch()
         terminal.find(window.findQuery, backwards: true)
         summary = terminal.matchSummary(window.findQuery)
