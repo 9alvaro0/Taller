@@ -35,5 +35,10 @@ jobs:
         run: brew install xcodegen
       - name: Generar el proyecto
         run: xcodegen generate
+      # SwiftTerm trae un plugin de compilación (SwiftTermBuildInfoPlugin) que en local se
+      # acepta desde Xcode con "Trust & Enable". En el runner no hay quien lo pulse, así que
+      # aquí se confía en él sin preguntar. El runner es desechable y el job solo lee el repo.
       - name: Compilar la app
-        run: xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Debug build
+        run: >
+          xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Debug
+          -skipPackagePluginValidation build
