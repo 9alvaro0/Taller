@@ -69,6 +69,20 @@ import Testing
         #"--append-system-prompt "di \"hola\" & adiós""#,
         #"--add-dir ruta\ con\ espacios"#,
         "",
+        // Expansión de variables: sigue admitida, dentro y fuera de comillas dobles.
+        #"--add-dir "$HOME/x""#,
+        #"--add-dir "${TMPDIR}x" --add-dir $HOME/y"#,
+        // Entre comillas simples todo es literal.
+        #"--append-system-prompt 'usa $(date) y `date`'"#,
+        // Escapados dentro de comillas dobles: la shell no sustituye nada.
+        #"--append-system-prompt "cuesta \$(5)""#,
+        #"--append-system-prompt "usa \`date\`""#,
+        // Un `$` que no va pegado al paréntesis, y paréntesis sueltos.
+        #"--append-system-prompt "5$ (aprox.) o $ (dólar)""#,
+        // `$'` solo es especial fuera de comillas y sin escapar.
+        #"--append-system-prompt "vale 5$'" --x \$'a' --y 'b$'"#,
+        // Una llave que no abre flags de zsh.
+        #"--append-system-prompt "${X}(nota) y ${X:-a(b)}""#,
     ])
     func argumentosValidos(_ args: String) {
         #expect(SessionRecord.argumentsProblem(args) == nil)
@@ -85,9 +99,61 @@ import Testing
         "--append-system-prompt 'sin cerrar",
         #"--x "sin cerrar"#,
         #"--x \"#,
+        // `$'…'`: dentro, `\'` escapa y la comilla no cierra donde parece.
+        #"--x $'a'"#,
+        #"--x $'\'';echo X;: '$'\'''"#,
     ])
     func argumentosQueRompenLaOrden(_ args: String) {
         #expect(SessionRecord.argumentsProblem(args) != nil)
+    }
+
+    @Test(arguments: [
+        #"--append-system-prompt "$(date)""#,
+        #"--append-system-prompt "hoy es $(date), creo""#,
+        #"--append-system-prompt "`date`""#,
+        // La aritmética `$((…))` empieza por `$(`: cae con la misma regla.
+        #"--append-system-prompt "$((1+1))""#,
+        #"--append-system-prompt "${X:-$(date)}""#,
+        #"--append-system-prompt "${X:-`date`}""#,
+        // `\\` es una barra literal: el `$(` que la sigue no está escapado.
+        #"--append-system-prompt "\\$(date)""#,
+        // En el segundo tramo entrecomillado, tras uno válido.
+        #"--model "opus" --append-system-prompt "x $(date)""#,
+        // Flags de zsh: `(e)` vuelve a evaluar el texto aunque el `$(` vaya escapado.
+        #"--append-system-prompt "${(e):-\$(date)}""#,
+        #"--append-system-prompt "${(e)X}""#,
+    ])
+    func sustitucionDeOrdenesEntreComillasDobles(_ args: String) {
+        let problem = SessionRecord.argumentsProblem(args)
+        #expect(problem?.contains("dentro de comillas dobles") == true)
+    }
+
+    @Test func elMensajeNombraLaFormaRechazada() {
+        #expect(SessionRecord.argumentsProblem(#"--x "$(date)""#)
+            == "No se admite «$(» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
+        #expect(SessionRecord.argumentsProblem(#"--x "`date`""#)
+            == "No se admite «`» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
+        #expect(SessionRecord.argumentsProblem(#"--x "${(e)X}""#)
+            == "No se admite «${(» dentro de comillas dobles: ejecutaría una orden en cada arranque.")
+        #expect(SessionRecord.argumentsProblem(#"--x $'a'"#)
+            == "No se admite «$'» fuera de comillas: podría cortar la orden de arranque.")
+    }
+
+    @Test(arguments: [
+        #"--append-system-prompt "$(date)""#,
+        #"--append-system-prompt "`date`""#,
+        #"--append-system-prompt "${(e):-\$(date)}""#,
+        #"--x $'\'';echo X;: '$'\'''"#,
+    ])
+    func sustitucionDeOrdenesSeOmiteAlLanzar(_ args: String) {
+        let nuevo = SessionRecord(path: "/tmp/a", claudeArguments: args)
+        #expect(LaunchCommand.make(record: nuevo, mode: .fresh, settingsPath: settings)
+            == #"claude --settings '/tmp/s.json'; exec "$SHELL" -l"#)
+        let conID = SessionRecord(path: "/tmp/a", claudeSessionID: "abc", claudeWasRunning: true, claudeArguments: args)
+        #expect(LaunchCommand.make(record: conID, mode: .restore, settingsPath: settings)
+            == #"claude --resume 'abc' --settings '/tmp/s.json'; exec "$SHELL" -l"#)
+        #expect(LaunchCommand.claudeOnly(record: nuevo, settingsPath: settings)
+            == #"claude --continue --settings '/tmp/s.json'"#)
     }
 
     @Test func argumentosInvalidosSeOmitenAlLanzar() {
