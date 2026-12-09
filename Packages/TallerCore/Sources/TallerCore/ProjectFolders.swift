@@ -23,6 +23,36 @@ public enum ProjectFolders {
         URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desarrollo", isDirectory: true)
     }
 
+    /// Clave de UserDefaults con la carpeta raíz elegida (Ajustes › Carpeta de proyectos). Sin
+    /// valor o vacía, `defaultRoot`.
+    public static let rootKey = "projectsRoot"
+
+    /// Carpeta cuyas subcarpetas ofrece ⌘N, a partir del valor guardado: sin espacios alrededor,
+    /// con `~` expandida, sin `.` ni `..` y sin barra final. Si falta, está vacío o no es una ruta
+    /// absoluta (un valor escrito a mano con `defaults write`), `defaultRoot`. No comprueba que
+    /// exista ni resuelve symlinks: `list(in:)` da vacío si no se puede leer y `folderKey` ya
+    /// iguala las rutas al compararlas con los recientes.
+    public static func root(stored: String?) -> URL {
+        let trimmed = (stored ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("/") || trimmed == "~" || trimmed.hasPrefix("~/") else { return defaultRoot }
+        return URL(fileURLWithPath: SessionRegistry.normalize(trimmed), isDirectory: true)
+    }
+
+    /// La raíz configurada en `defaults`.
+    public static func root(defaults: UserDefaults = .standard) -> URL {
+        root(stored: defaults.string(forKey: rootKey))
+    }
+
+    /// `true` si `root` es la carpeta por defecto (misma carpeta, no solo misma cadena).
+    public static func isDefaultRoot(_ root: URL) -> Bool {
+        folderKey(root.path) == folderKey(defaultRoot.path)
+    }
+
+    /// Ruta para mostrar, con la carpeta de usuario abreviada: `~/Desarrollo`.
+    public static func displayPath(_ url: URL) -> String {
+        (url.path as NSString).abbreviatingWithTildeInPath
+    }
+
     /// Directorios de primer nivel de `root`, sin ocultos ni paquetes, ordenados sin distinguir
     /// mayúsculas. Vacío si `root` no existe o no se puede leer.
     public static func list(in root: URL) -> [ProjectFolder] {

@@ -47,6 +47,78 @@ struct ProjectFoldersTests {
         #expect(ProjectFolders.branch(atRepo: root.path) == nil)
     }
 
+    // MARK: Raíz configurable
+
+    @Test(arguments: [nil, "", "   ", "\n"] as [String?])
+    func raizSinValorOVaciaEsLaPorDefecto(_ stored: String?) {
+        #expect(ProjectFolders.root(stored: stored) == ProjectFolders.defaultRoot)
+        #expect(ProjectFolders.defaultRoot.path == NSHomeDirectory() + "/Desarrollo")
+    }
+
+    @Test(arguments: ["proyectos", "./proyectos", "~otro/proyectos"])
+    func raizQueNoEsRutaAbsolutaVuelveALaPorDefecto(_ stored: String) {
+        #expect(ProjectFolders.root(stored: stored) == ProjectFolders.defaultRoot)
+    }
+
+    @Test func raizExpandeLaTilde() {
+        #expect(ProjectFolders.root(stored: "~/code").path == NSHomeDirectory() + "/code")
+        #expect(ProjectFolders.root(stored: "~").path == NSHomeDirectory())
+    }
+
+    @Test func raizSinBarraFinalNiPuntos() {
+        #expect(ProjectFolders.root(stored: "/tmp/proyectos/").path == "/tmp/proyectos")
+        #expect(ProjectFolders.root(stored: "  /tmp/a/../proyectos/./ ").path == "/tmp/proyectos")
+        #expect(ProjectFolders.root(stored: "/").path == "/")
+    }
+
+    @Test func raizLeidaDeUserDefaults() throws {
+        let suite = "ProjectFoldersTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(ProjectFolders.root(defaults: defaults) == ProjectFolders.defaultRoot)
+        defaults.set("~/code/", forKey: ProjectFolders.rootKey)
+        #expect(ProjectFolders.root(defaults: defaults).path == NSHomeDirectory() + "/code")
+        defaults.set("", forKey: ProjectFolders.rootKey)
+        #expect(ProjectFolders.root(defaults: defaults) == ProjectFolders.defaultRoot)
+    }
+
+    @Test func raizQueNoExisteOEsUnFicheroNoListaNada() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("fichero.txt")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        #expect(ProjectFolders.list(in: ProjectFolders.root(stored: file.path)).isEmpty)
+        #expect(ProjectFolders.list(in: ProjectFolders.root(stored: dir.path + "/no-existe")).isEmpty)
+    }
+
+    @Test func raizConBarraFinalOSymlinkNoDuplicaLosRecientes() throws {
+        let dir = try makeDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        let real = dir.appendingPathComponent("real")
+        try fm.createDirectory(at: real.appendingPathComponent("App"), withIntermediateDirectories: true)
+        let link = dir.appendingPathComponent("enlace")
+        try fm.createSymbolicLink(at: link, withDestinationURL: real)
+        let recentKey = ProjectFolders.folderKey(real.appendingPathComponent("App").path)
+
+        for stored in [real.path + "/", link.path, link.path + "/"] {
+            let listed = ProjectFolders.list(in: ProjectFolders.root(stored: stored))
+            #expect(listed.map(\.name) == ["App"])
+            #expect(listed.map { ProjectFolders.folderKey($0.path) } == [recentKey])
+        }
+    }
+
+    @Test func esLaRaizPorDefectoAunqueSeEscribaDeOtraForma() {
+        #expect(ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: nil)))
+        #expect(ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: "~/Desarrollo/")))
+        #expect(!ProjectFolders.isDefaultRoot(ProjectFolders.root(stored: "~/code")))
+    }
+
+    @Test func rutaParaMostrarAbreviaLaCarpetaDeUsuario() {
+        #expect(ProjectFolders.displayPath(ProjectFolders.defaultRoot) == "~/Desarrollo")
+        #expect(ProjectFolders.displayPath(URL(fileURLWithPath: "/tmp/proyectos")) == "/tmp/proyectos")
+    }
+
     @Test func raizInexistenteDaVacio() {
         #expect(ProjectFolders.list(in: URL(fileURLWithPath: "/no/existe/\(UUID())")).isEmpty)
     }

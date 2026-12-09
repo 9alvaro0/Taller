@@ -75,7 +75,7 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 
 | Atajo | Qué hace |
 |---|---|
-| ⌘N | Nueva sesión: buscador con tus recientes y las carpetas de `~/Desarrollo` (↵ abre, ⌘↵ en un worktree, "Otra carpeta…" abre el Finder) |
+| ⌘N | Nueva sesión: buscador con tus recientes y las subcarpetas de la carpeta de proyectos elegida en Ajustes (por defecto `~/Desarrollo`; ↵ abre, ⌘↵ en un worktree, "Otra carpeta…" abre el Finder) |
 | ⌘1…⌘9 | Ir a la sesión N |
 | ⌘K | Buscador de sesiones y acciones |
 | ⌘⇧A | Ir a la siguiente sesión que espera tu respuesta |
