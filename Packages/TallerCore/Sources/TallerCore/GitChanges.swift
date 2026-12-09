@@ -215,13 +215,13 @@ public enum GitChanges {
         }
         var counts: [String: (added: Int?, deleted: Int?, isBinary: Bool)] = [:]
         switch hasHead(path) {
-        case .some(true):
+        case true:
             switch git(path, ["diff", "--numstat", "-z", "--no-renames", "HEAD"]) {
             case .ok(let data): counts = parseNumstat(data)
             case .failed, .timedOut: return .unavailable
             }
-        case .some(false): break
-        case .none: return .unavailable
+        case false: break
+        case nil: return .unavailable
         }
         let files = parseStatus(status).map { entry -> ChangedFile in
             let c = counts[entry.path]

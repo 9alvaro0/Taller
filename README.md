@@ -1,7 +1,5 @@
 # Taller
 
-[![CI](https://github.com/MarioB03/Taller/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MarioB03/Taller/actions/workflows/ci.yml)
-
 App nativa de macOS (SwiftUI) para lanzar y gestionar varias sesiones de Claude Code a la vez.
 
 ## Requisitos

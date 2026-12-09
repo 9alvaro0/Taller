@@ -2,6 +2,13 @@
 
 Fecha: 2026-12-09
 
+> **Cambio posterior (mismo día): sin CI.** Mario decidió quitar el CI y seguir comprobando en
+> local. Al probarlo, los runners de GitHub solo llegaban a Xcode 26.6 y la app se desarrolla con
+> Xcode 27: fallaron un `switch` sobre `Bool?` en `GitChanges.swift` y el tipado del `body` de
+> `RootView`, y además había que saltarse la validación del plugin de SwiftTerm. Todo lo que este
+> documento dice de `ci.yml`, Dependabot, el badge y los checks obligatorios del ruleset **no se
+> ha hecho**. La regla de `main` queda solo en: sin force-push y sin borrado.
+
 ## Por qué
 
 Taller está en GitHub (`MarioB03/Taller`, público) y Álvaro (`9alvaro0`) ya manda PRs desde su

@@ -33,7 +33,8 @@ swift test --package-path Packages/TallerCore
 2. Commits con prefijo: `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `refactor:`.
 3. Abre la PR contra `main` y rellena la plantilla (Por qué / Cambio / Verificación). Di con
    claridad qué has probado a mano y qué no.
-4. El CI pasa los tests de `TallerCore` y compila la app; tiene que estar en verde para mergear.
+4. No hay CI: antes de abrir la PR pasa tú los tests de `TallerCore` y compila la app, y dilo en
+   la PR. Quien revisa lo vuelve a comprobar en local antes de mergear.
 
 Una PR por cambio. Si dos PRs tuyas tocan las mismas líneas, avísalo en la descripción.
 

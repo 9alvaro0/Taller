@@ -2,6 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Cambio posterior: sin CI.** La Task 1 se hizo y se retiró el mismo día por decisión de Mario
+> (ver la nota al principio del diseño). De la Task 2 no quedan Dependabot ni el badge; de la
+> Task 3, el ruleset va sin checks obligatorios.
+
 **Goal:** Que cada PR a `MarioB03/Taller` pase tests y compilación sola, que `main` esté protegida con bypass para Mario, y que el repo tenga plantillas, guía de contribución y metadatos.
 
 **Architecture:** Ficheros de configuración bajo `.github/` más `CONTRIBUTING.md` y un retoque al README, todo en la rama `chore/repo-config`. Los ajustes de GitHub se aplican con `gh` después de que el CI haya corrido en verde.

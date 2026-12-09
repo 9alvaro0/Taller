@@ -463,9 +463,7 @@ struct RootView: View {
     /// lado, el panel se superpone por la derecha en vez de estrecharlas.
     private static let minimumPaneWidth: CGFloat = 520
 
-    // El body va partido en tres (content, sheets, body): con todos los modificadores en una
-    // sola expresión, compiladores algo más antiguos (Xcode 26) no consiguen tiparla a tiempo.
-    private var content: some View {
+    var body: some View {
         HStack(spacing: 0) {
             SidebarView(model: model, actions: actions, player: player)
                 .frame(width: Theme.sidebarWidth)
@@ -520,10 +518,6 @@ struct RootView: View {
         .onChange(of: model.isSplit) { _, isSplit in
             if !isSplit { window.focusedPane = .primary }
         }
-    }
-
-    private var sheets: some View {
-        content
         .alert(
             "¿Cerrar la sesión?",
             isPresented: Binding(
@@ -571,10 +565,6 @@ struct RootView: View {
                 window.focusedPane = .primary
             }
         }
-    }
-
-    var body: some View {
-        sheets
         .alert(
             "¿Eliminar el worktree?",
             isPresented: Binding(
