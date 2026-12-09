@@ -146,10 +146,11 @@ echo "Pasando los tests…"
 swift test --package-path Packages/TallerCore --quiet >/dev/null 2>&1 \
     || fail "Los tests fallan: swift test --package-path Packages/TallerCore"
 
+# Universal (Apple Silicon e Intel): sin el destino genérico solo sale la arquitectura de este Mac.
 echo "Compilando en Release…"
 xcodegen generate --quiet
 if ! xcodebuild -project Taller.xcodeproj -scheme Taller -configuration Release \
-        -derivedDataPath "$derived" build -quiet; then
+        -destination 'generic/platform=macOS' -derivedDataPath "$derived" build -quiet; then
     fail "La compilación ha fallado. Si el error habla del plugin SwiftTermBuildInfoPlugin," \
          "abre Taller.xcodeproj en Xcode y pulsa Trust & Enable."
 fi
@@ -157,6 +158,8 @@ built="$derived/Build/Products/Release/Taller.app"
 [[ -d "$built" ]] || fail "No se encuentra $built tras compilar."
 built_version=$(defaults read "$PWD/$built/Contents/Info" CFBundleShortVersionString)
 [[ "$built_version" == "$version" ]] || fail "La app compilada dice $built_version, no $version."
+archs=$(lipo -archs "$built/Contents/MacOS/Taller")
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "La app no ha salido universal (solo $archs)."
 
 # --- 4. Notas -------------------------------------------------------------------------------
 
@@ -190,7 +193,12 @@ notes_md="$dist/../notas-$version.md"
 # (La expansión rara es por bash 3.2 de macOS: un array vacío con `set -u` da error.)
 "$tools/generate_appcast" ${key_args[@]+"${key_args[@]}"} --embed-release-notes \
     --download-url-prefix "https://github.com/$repo/releases/download/$tag/" "$dist" >/dev/null
-grep -q 'sparkle:edSignature=' "$dist/appcast.xml" || fail "El appcast ha salido sin firma."
+# generate_appcast solo firma si la clave corresponde al SUPublicEDKey de la app compilada.
+if ! grep -q 'sparkle:edSignature=' "$dist/appcast.xml"; then
+    [[ -n "${TALLER_ED_KEY_FILE:-}" ]] \
+        || fail "El appcast ha salido sin firma: la clave del llavero no corresponde a la app compilada."
+    echo "Aviso: appcast sin firma (la clave de prueba no es la de SPARKLE_PUBLIC_KEY)."
+fi
 grep -q "releases/download/$tag/Taller.zip" "$dist/appcast.xml" || fail "El appcast no apunta a la descarga de $tag."
 
 echo
