@@ -389,8 +389,7 @@ struct NewSessionPalette: View {
             }
             var keys: [String: String] = [:]
             for f in recents + folders { keys[f.path] = ProjectFolders.folderKey(f.path) }
-            var counts: [String: Int] = [:]
-            for path in sessionPaths { counts[ProjectFolders.folderKey(path), default: 0] += 1 }
+            let counts = ProjectFolders.openCounts(sessionPaths)
             return Loaded(recents: recents, folders: folders, branches: branches, counts: counts, keys: keys)
         }.value
         guard !Task.isCancelled else { return }
@@ -440,17 +439,8 @@ struct NewSessionPalette: View {
         guard !loadingChildren.contains(path) else { return }
         loadingChildren.insert(path)
         Task {
-            struct Listed: Sendable {
-                var folders: [ProjectFolder], branches: [String: String], keys: [String: String]
-            }
-            let listed = await Task.detached(priority: .userInitiated) { () -> Listed in
-                let folders = ProjectFolders.list(in: URL(fileURLWithPath: path, isDirectory: true))
-                var branches: [String: String] = [:], keys: [String: String] = [:]
-                for f in folders {
-                    if f.isGitRepo { branches[f.path] = ProjectFolders.branch(atRepo: f.path) }
-                    keys[f.path] = ProjectFolders.folderKey(f.path)
-                }
-                return Listed(folders: folders, branches: branches, keys: keys)
+            let listed = await Task.detached(priority: .userInitiated) {
+                FolderTree.level(atPath: path)
             }.value
             loadingChildren.remove(path)
             branches.merge(listed.branches) { _, new in new }

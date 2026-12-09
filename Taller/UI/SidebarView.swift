@@ -4,7 +4,7 @@ import SwiftUI
 import TallerCore
 import UniformTypeIdentifiers
 
-/// Barra lateral: buscador ⌘K, grupo de atención, sesiones, reproductor de música y pie con "Nueva sesión".
+/// Barra lateral: buscador ⌘K, grupo de atención, sesiones, árbol de proyectos, reproductor de música y pie con "Nueva sesión".
 struct SidebarView: View {
     let model: AppModel
     let actions: AppActions
@@ -40,6 +40,8 @@ struct SidebarView: View {
                         group(title: "Sesiones", count: nil, titleColor: Theme.tertiaryText,
                               sessions: others, reorderable: true)
                     }
+                    // Debajo de las sesiones y dentro del mismo scroll: no les quita sitio.
+                    ProjectsSection(model: model, actions: actions)
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 4)

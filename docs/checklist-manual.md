@@ -21,6 +21,14 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] ⌘N escribiendo: primero salen los recientes y el primer nivel como antes, y debajo, en "Más adentro", los repos de niveles interiores con su ruta relativa y su rama; se puede buscar por un trozo de la ruta (`ios tienda`). ← y → mueven el cursor del texto. Al borrar el texto vuelve el árbol tal como estaba.
 - [ ] ⌘N con una carpeta de proyectos grande (por ejemplo la de usuario): escribir no bloquea la ventana y esc cierra al momento aunque la búsqueda no haya acabado.
 - [ ] ⌘K: ← y → siguen moviendo el cursor del campo de búsqueda.
+- [ ] Barra lateral, primera vez: debajo de las sesiones sale solo el título con la ruta de la carpeta de proyectos (`~/Desarrollo`), plegado. Un clic lo despliega y lista el primer nivel; plegarlo y reabrir Taller lo recuerda.
+- [ ] Proyectos en la barra lateral: un clic en una carpeta que no es un repo la despliega y otro la pliega, sin abrir sesión; una carpeta sin subcarpetas pierde la flecha. Al cuarto o quinto nivel los nombres siguen leyéndose (la sangría deja de crecer) y los largos se recortan.
+- [ ] Proyectos en la barra lateral: un clic sobre un repo sin sesión no hace nada; doble clic abre una sesión nueva ahí y la terminal recibe el teclado. El botón + (al pasar el ratón) y clic derecho › *Nueva sesión aquí* hacen lo mismo, también en una carpeta que no es un repo; un doble clic sobre el + abre una sola sesión.
+- [ ] Proyectos en la barra lateral: un repo con sesión abierta lleva un punto; un clic va a esa sesión y doble clic abre otra (`Nombre · 2`). Al cerrar la sesión el punto desaparece. Clic derecho › *Mostrar en Finder* señala la carpeta.
+- [ ] Proyectos en la barra lateral: los repos muestran la rama cuando cabe junto al nombre. Crear una carpeta fuera de Taller y volver a la app (o plegar y desplegar su carpeta) la hace aparecer.
+- [ ] Proyectos en la barra lateral con muchas filas desplegadas: la lista se desplaza junto con las sesiones, que siguen arriba; el reproductor y el pie no se mueven ni se encogen.
+- [ ] Ajustes › Carpeta de proyectos con la sección desplegada: al elegir otra carpeta cambian el título y el árbol al momento; con una carpeta que no existe dice "Sin carpetas".
+- [ ] Con la sección de proyectos plegada o desplegada, ⌘1…⌘9, ⌘K, ⌘N y arrastrar filas de sesiones funcionan como antes.
 - [ ] ⌘N sobre una carpeta que ya tiene sesión: abre otra y la barra lateral muestra `Nombre · 2`.
 - [ ] ⌘1…⌘9 cambian de sesión; el número sale solo al pasar el ratón por la fila.
 - [ ] Arrastrar una fila reordena la lista y los atajos.
