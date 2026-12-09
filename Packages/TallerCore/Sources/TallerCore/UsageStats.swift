@@ -18,8 +18,6 @@ public struct AssistantRecord: Equatable, Sendable {
     /// línea con el mismo `message.id`, así que se van uniendo).
     public var tools: [String: String]
     public var sidechain: Bool
-
-    public var project: String { UsageData.project(folder) }
 }
 
 /// Un prompt del usuario: mensaje `type: "user"` que no es resultado de herramienta, ni metadato,
@@ -51,11 +49,30 @@ public struct UsageData: Equatable, Sendable {
     public var prompts: [String: PromptRecord] = [:]
     /// Por `sessionId`.
     public var titles: [String: ConversationTitle] = [:]
+    /// Por `sessionId`: carpeta donde se abrió la conversación (el `cwd` de su primer mensaje).
+    /// Claude Code puede hacer `cd` a una subcarpeta y cambiar el `cwd` de los mensajes
+    /// siguientes; así esos tokens siguen contando para el proyecto y no para la subcarpeta.
+    var origins: [String: (time: Date, folder: String)] = [:]
 
     public init() {}
 
     static func project(_ folder: String) -> String {
         folder.isEmpty ? "Sin carpeta" : (folder as NSString).lastPathComponent
+    }
+
+    /// Carpeta de la conversación de `session`, o `fallback` si no se conoce.
+    public func folder(of session: String, fallback: String) -> String {
+        origins[session]?.folder ?? fallback
+    }
+
+    mutating func noteOrigin(session: String, time: Date, folder: String) {
+        guard !folder.isEmpty, origins[session].map({ time < $0.time }) ?? true else { return }
+        origins[session] = (time, folder)
+    }
+
+    public static func == (a: UsageData, b: UsageData) -> Bool {
+        a.messages == b.messages && a.prompts == b.prompts && a.titles == b.titles
+            && a.origins.mapValues(\.folder) == b.origins.mapValues(\.folder)
     }
 }
 
@@ -123,8 +140,10 @@ public struct UsageStatsScanner: Sendable {
                 record.tools.merge(old.tools) { new, _ in new }
             }
             data.messages[id] = record
+            if !record.sidechain { data.noteOrigin(session: record.session, time: record.time, folder: record.folder) }
         case .prompt(let uuid, let record, let text):
             data.prompts[uuid] = record
+            data.noteOrigin(session: record.session, time: record.time, folder: record.folder)
             var title = data.titles[record.session] ?? ConversationTitle()
             if title.firstPromptTime.map({ record.time < $0 }) ?? true {
                 title.firstPrompt = text

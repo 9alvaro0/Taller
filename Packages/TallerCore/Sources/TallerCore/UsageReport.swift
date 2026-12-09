@@ -200,20 +200,18 @@ public struct UsageReport: Equatable, Sendable {
             total = total + m.usage
             if m.sidechain { subagentFresh += m.usage.fresh }
             if let i = Self.bucket(of: m.time, in: bars, now: now) { buckets[i] = buckets[i] + m.usage }
-            projects[m.project, default: 0] += m.usage.fresh
+            let folder = data.folder(of: m.session, fallback: m.folder)
+            let project = UsageData.project(folder)
+            projects[project, default: 0] += m.usage.fresh
             if let model = m.model { models[Self.modelName(model), default: 0] += m.usage.fresh }
             for name in m.tools.values { tools[name, default: 0] += 1 }
 
             var stat = sessions[m.session] ?? ConversationStat(
-                id: m.session, title: data.titles[m.session]?.title ?? "Sin título", project: m.project,
-                folder: m.folder, last: m.time, prompts: 0, fresh: 0, maxContext: nil)
+                id: m.session, title: data.titles[m.session]?.title ?? "Sin título", project: project,
+                folder: folder, last: m.time, prompts: 0, fresh: 0, maxContext: nil)
             stat.fresh += m.usage.fresh
             stat.last = max(stat.last, m.time)
             if !m.sidechain {
-                if !m.folder.isEmpty {
-                    stat.folder = m.folder
-                    stat.project = m.project
-                }
                 let gauge = ContextGauge(context: m.usage.context)
                 if gauge.context > (stat.maxContext?.context ?? -1) { stat.maxContext = gauge }
             }

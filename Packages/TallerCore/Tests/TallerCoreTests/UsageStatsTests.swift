@@ -144,7 +144,20 @@ import Testing
         #expect(r.previousFresh == 80)
         #expect(r.subagentFresh == 40)
         #expect(r.projectCount == 1)
-        #expect(r.projects.map(\.name) == ["acme2", "taller"])
+        #expect(r.projects.map(\.name) == ["acme2"])
+    }
+
+    @Test("Proyecto: la carpeta donde se abrió la conversación aunque Claude haga cd a una subcarpeta")
+    func proyectoDeLaConversacion() throws {
+        let d = try data([
+            user("u1", at: hours(-2), cwd: "/Users/a/taller"),
+            assistant("a", at: hours(-2), cwd: "/Users/a/taller", output: 10),
+            assistant("b", at: hours(-1), cwd: "/Users/a/taller/Packages/Core", output: 20),
+            assistant("c", at: hours(-1), session: "s2", cwd: "/Users/a/acme2/Sources", output: 5),
+        ])
+        let r = UsageReport(data: d, period: .today, now: now, calendar: calendar)
+        #expect(r.projects == [NamedCount(name: "taller", value: 30), NamedCount(name: "Sources", value: 5)])
+        #expect(r.largest.first?.folder == "/Users/a/taller")
     }
 
     @Test("Año: 12 barras por mes; 7 y 30 días acaban hoy")

@@ -87,6 +87,21 @@ public enum StatsText {
         return (n < 0 ? "-" : "") + groups.joined(separator: ".")
     }
 
-    /// Cifra de tokens abreviada (`6,8 M`), la misma que «Hoy».
-    public static func tokens(_ n: Int) -> String { SessionText.tokens(n) }
+    /// Cifra de tokens abreviada (`6,8 M`), la misma que «Hoy»; a partir de mil millones, `2,7 mil M`.
+    public static func tokens(_ n: Int) -> String {
+        guard n >= 999_950_000 else { return SessionText.tokens(n) }
+        let value = (Double(n) / 1e8).rounded() / 10
+        let text = value == value.rounded()
+            ? String(Int(value))
+            : String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+        return "\(text) mil M"
+    }
+
+    /// Nombre corto de una herramienta: las de un servidor MCP (`mcp__servidor__herramienta`)
+    /// se quedan en `herramienta`.
+    public static func toolName(_ name: String) -> String {
+        guard name.hasPrefix("mcp__") else { return name }
+        let parts = name.components(separatedBy: "__")
+        return parts.count >= 3 && !(parts.last ?? "").isEmpty ? parts.last! : name
+    }
 }

@@ -49,6 +49,22 @@ import Testing
         #expect(StatsText.days(14) == "14 días")
     }
 
+    @Test("Tokens: como «Hoy» y, a partir de mil millones, en «mil M»")
+    func tokens() {
+        #expect(StatsText.tokens(6_800_000) == "6,8 M")
+        #expect(StatsText.tokens(999_000_000) == "999 M")
+        #expect(StatsText.tokens(2_706_800_000) == "2,7 mil M")
+        #expect(StatsText.tokens(3_000_000_000) == "3 mil M")
+    }
+
+    @Test("Herramientas MCP con el nombre corto; el resto tal cual")
+    func nombresDeHerramientas() {
+        #expect(StatsText.toolName("mcp__ccd_turn__update_plan") == "update_plan")
+        #expect(StatsText.toolName("mcp__a__b__c") == "c")
+        #expect(StatsText.toolName("mcp__raro") == "mcp__raro")
+        #expect(StatsText.toolName("Bash") == "Bash")
+    }
+
     @Test("Cifras con punto de miles solo a partir de cinco cifras")
     func cifras() {
         #expect(StatsText.count(950) == "950")
