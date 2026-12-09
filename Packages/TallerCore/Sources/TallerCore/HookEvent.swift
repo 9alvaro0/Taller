@@ -26,6 +26,8 @@ public enum HookEvent: Equatable, Sendable {
     case preToolUse(tool: String, activity: String)
     case postToolUse
     case notification(message: String, isIdleReminder: Bool)
+    /// Claude Code enseña el diálogo de permiso de una herramienta y espera la respuesta.
+    case permissionPrompt(message: String)
     case stop
     /// Claude Code va a compactar la conversación (`/compact` o automático).
     case preCompact
@@ -71,7 +73,9 @@ public enum HookEvent: Equatable, Sendable {
             if let type {
                 // Lista blanca: solo los tipos que piden atención o son el recordatorio.
                 switch type {
-                case "permission_prompt", "elicitation_dialog":
+                case "permission_prompt":
+                    return .permissionPrompt(message: message)
+                case "elicitation_dialog":
                     return .notification(message: message, isIdleReminder: false)
                 case "idle_prompt":
                     return .notification(message: message, isIdleReminder: true)
@@ -79,7 +83,10 @@ public enum HookEvent: Equatable, Sendable {
                     return nil
                 }
             }
-            let idle = message.lowercased().contains("waiting for your input")
+            // Versiones sin `notification_type`: se distingue por el texto.
+            let lower = message.lowercased()
+            if lower.contains("needs your permission") { return .permissionPrompt(message: message) }
+            let idle = lower.contains("waiting for your input")
             return .notification(message: message, isIdleReminder: idle)
         case "Stop":
             return .stop

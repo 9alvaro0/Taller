@@ -20,8 +20,9 @@ Taller comprueba sola si hay versión nueva y avisa con las novedades; también 
 sesiones se retoman como al reabrirla a mano. Se desactiva en Ajustes › *Buscar actualizaciones
 automáticamente*.
 
-- La app no está firmada con una cuenta de desarrollador de Apple: es probable que macOS vuelva a
-  pedir el permiso de Spotify o Música después de cada actualización.
+- La app no está firmada con una cuenta de desarrollador de Apple, sino con un certificado propio
+  que es siempre el mismo: macOS conserva el permiso de Spotify o Música entre actualizaciones.
+  Solo lo vuelve a pedir una vez, en la primera versión firmada así.
 - Si la instaló un administrador en `/Applications` y la usa otro usuario, actualizar pide
   credenciales de administrador.
 
@@ -80,6 +81,18 @@ pública está en `project.yml` (`SPARKLE_PUBLIC_KEY`) y la privada, en el llave
 repo (`generate_keys -x fichero`): si se pierde, las instalaciones existentes no aceptan más
 actualizaciones y hay que reinstalar con la orden de arriba.
 
+La app se firma con un certificado autofirmado, `Taller (firma local)`, que vive en el llavero de
+quien publica. Siempre debe ser el mismo: con otro, macOS ve una app distinta y vuelve a pedir los
+permisos de Automatización a quien actualice. Se crea una vez y deja una copia con contraseña:
+
+```sh
+scripts/crear-certificado.sh ~/taller-firma.p12
+```
+
+Guarda esa copia junto a la de la clave de Sparkle, nunca en el repo. En otro Mac:
+`scripts/crear-certificado.sh --importar ~/taller-firma.p12`. `release.sh` no publica sin el
+certificado; `install.sh` lo usa si lo tienes y, si no, deja la firma ad-hoc de Xcode.
+
 ## Atajos y funciones
 
 | Atajo | Qué hace |
@@ -121,6 +134,16 @@ actualizaciones y hay que reinstalar con la orden de arriba.
 - **Grupo "Necesitan tu atención"**: cada sesión muestra desde cuándo espera ("· hace 4 min").
   También entra una sesión cuyo turno ha fallado por un error de la API (límite de uso,
   autenticación…), con el motivo y su aviso.
+- **Permisos sin ir a la terminal**: cuando Claude Code pide permiso para una herramienta, la
+  fila de la sesión dice qué pide (`Bash · git push`) y trae *Permitir* y *Denegar*; el aviso del
+  sistema, los mismos botones. Taller escribe en la terminal lo que pulsarías tú: ↵ (la opción
+  "Yes" del diálogo, solo esta vez) o Esc ("No"). Cada botón responde solo a su petición: si ya la
+  contestaste en la terminal o llegó otra, no hace nada, y el aviso se retira solo. El comando
+  solo se enseña si no hay duda de que es el que pide permiso (con varias herramientas a la vez,
+  sale el texto de Claude Code). Sin botones, y hay que ir a la terminal: para "Yes, and don't ask
+  again", para aprobar un plan o responder una pregunta (ahí ↵ haría otra cosa) y si pulsaste una
+  tecla en la terminal desde que empezó la herramienta (el aviso podría ser de un diálogo ya
+  contestado).
 - **Compactando**: mientras Claude Code compacta la conversación (`/compact` o automático), la
   sesión lo dice en vez de "Pensando", y el % de contexto se actualiza al terminar.
 - **Argumentos por repo**: clic derecho en una sesión › *Argumentos de Claude Code…* (p. ej.
@@ -186,6 +209,12 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   (la misma regla que en el panel de cambios); ejecutables, scripts, `.app`, carpetas y tipos
   desconocidos se señalan en Finder. Las URL `http(s)` y `mailto` van a su aplicación; otros
   esquemas piden confirmación.
+- **Ficheros e imágenes en la terminal**: arrastrar ficheros o pegarlos con ⌘V después de
+  copiarlos en Finder escribe sus rutas. Una imagen que no es un fichero (la miniatura de una
+  captura, una imagen arrastrada o copiada de un navegador) se guarda en PNG en
+  `$TMPDIR/Taller/imagenes` y se pega su ruta, que Claude Code adjunta como imagen. Esas copias se
+  borran a los 7 días (y macOS vacía la carpeta al reiniciar). Con texto en el portapapeles, ⌘V
+  pega el texto como siempre.
 - **Prompts rápidos (⌘K)**: con Claude Code abierto, ⌘K ofrece enviar `/compact`, `/clear`,
   `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
 - **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o
