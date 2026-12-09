@@ -4,6 +4,7 @@ import TallerCore
 
 struct SettingsView: View {
     let player: PlayerModel
+    @Bindable var updater: UpdaterModel
     @AppStorage(Notifier.enabledKey) private var notificationsEnabled = true
     @AppStorage(AppModel.resumeKey) private var resumeOnReopen = true
     @AppStorage(TerminalSession.optionAsMetaKey) private var optionAsMeta = false
@@ -87,6 +88,19 @@ struct SettingsView: View {
                 }
             } footer: {
                 Text("Solo en este Mac, en Application Support/Taller/taller.log.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Buscar actualizaciones automáticamente", isOn: $updater.automaticallyChecks)
+                LabeledContent(UpdaterModel.versionText) {
+                    Button("Buscar ahora", action: updater.checkForUpdates)
+                        .disabled(!updater.canCheckForUpdates)
+                }
+            } header: {
+                Text("Actualizaciones")
+            } footer: {
+                Text("Taller avisa cuando hay una versión nueva; nunca se instala sola. Al actualizar se reabre y las sesiones se retoman.")
                     .foregroundStyle(.secondary)
             }
         }
