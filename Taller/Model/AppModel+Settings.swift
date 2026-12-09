@@ -18,7 +18,7 @@ extension AppModel {
         sessions.flatMap { [$0.terminal, $0.auxTerminal].compactMap { $0 } }
     }
 
-    /// "Usar ⌥ como Meta" y el tamaño de letra, en todas las terminales vivas, y la apariencia
+    /// "Usar ⌥ como Meta", el tamaño de letra y el historial, en todas las terminales vivas, y la apariencia
     /// (las terminales la siguen solas al cambiar la de la ventana).
     private func applyTerminalSettings() {
         Theme.applyAppearance()
@@ -31,6 +31,11 @@ extension AppModel {
         if size != fontSize {
             fontSize = size
             liveTerminals.forEach { $0.setFontSize(size) }
+        }
+        let lines = TerminalSession.scrollbackLines
+        if lines != scrollbackLines {
+            scrollbackLines = lines
+            liveTerminals.forEach { $0.setScrollback(lines) }
         }
     }
 }

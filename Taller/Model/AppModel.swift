@@ -40,6 +40,7 @@ final class AppModel {
     @ObservationIgnored var defaultsObserver: (any NSObjectProtocol)?
     @ObservationIgnored var optionAsMeta = TerminalSession.optionAsMetaEnabled
     @ObservationIgnored var fontSize = TerminalSession.fontSize
+    @ObservationIgnored var scrollbackLines = TerminalSession.scrollbackLines
 
     /// Uso de Claude Code en el día, para el pie de la barra lateral.
     @ObservationIgnored let dailyUsage = DailyUsageModel()
