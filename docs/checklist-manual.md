@@ -42,6 +42,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 - [ ] Ajustes › *Historial de la terminal* se aplica sin reabrir; al bajarlo a 1.000 se pierden las más antiguas.
 - [ ] ⌘D divide la pantalla; ⌘[ ⌘] y ⌘⌥← ⌘⌥→ cambian de panel.
 - [ ] ⌘J abre una shell debajo de Claude Code en la carpeta de la sesión.
+- [ ] `echo $TERM_PROGRAM` en la shell de ⌘J imprime `Taller`, también si la app se lanzó desde Xcode o desde otra terminal (`ITERM_SESSION_ID`, `KITTY_WINDOW_ID`, `TMUX`… salen vacías).
 - [ ] Un clic en cada terminal le da el teclado.
 - [ ] Ocultar la shell con ⌘J no la cierra (al volver sigue su scrollback); `exit` sí la cierra.
 

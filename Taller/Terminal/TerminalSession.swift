@@ -210,7 +210,9 @@ final class TerminalSession: LocalProcessTerminalViewDelegate {
             base: ProcessInfo.processInfo.environment,
             sessionID: record.id,
             extra: extraEnv,
-            locale: .current
+            locale: .current,
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+            bundleIdentifier: Bundle.main.bundleIdentifier
         ).map { "\($0.key)=\($0.value)" }
     }
 
