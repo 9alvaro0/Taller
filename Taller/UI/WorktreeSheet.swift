@@ -23,7 +23,7 @@ struct WorktreeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Nueva sesión en un worktree de \(session.displayName)")
                 .font(.headline)
-            Text("Otra copia de trabajo del mismo repo, en su propia rama, para tener otra sesión de Claude Code en paralelo sin pisarse. Si la rama no existe se crea desde la actual (\(session.git?.branch ?? "HEAD")).")
+            Text("Otra copia de trabajo del mismo repo, en su propia rama, para tener otra sesión de Claude Code en paralelo sin pisarse. Si la rama no existe, ni en local ni en el remoto, se crea desde la actual (\(session.git?.branch ?? "HEAD")).")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

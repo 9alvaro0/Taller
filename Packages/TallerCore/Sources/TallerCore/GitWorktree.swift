@@ -44,7 +44,8 @@ public enum GitWorktree {
         return repo.deletingLastPathComponent().appendingPathComponent(name).path
     }
 
-    /// Crea el worktree (la rama si no existe, desde HEAD) y devuelve su carpeta.
+    /// Crea el worktree y devuelve su carpeta. La rama, si no existe en local, sale de la del
+    /// remoto con ese nombre (y la sigue) o, si tampoco está ahí, se crea desde HEAD.
     public static func create(repoPath: String, branch rawBranch: String) async -> Result<String, Failure> {
         await background { createSync(repoPath: repoPath, branch: rawBranch) }
     }
@@ -95,23 +96,44 @@ public enum GitWorktree {
         guard !FileManager.default.fileExists(atPath: destination) else {
             return .failure(.destinationExists(destination))
         }
-        let exists: Bool
-        if case .ok = GitInspector.runGitCapturing(
-            ["-C", repoPath, "rev-parse", "--verify", "--quiet", "refs/heads/\(branch)"], timeout: 5
-        ).result {
-            exists = true
+        let arguments: [String]
+        if refExists("refs/heads/\(branch)", in: repoPath) {
+            arguments = ["-C", repoPath, "worktree", "add", destination, branch]
+        } else if let remote = remoteHaving(branch: branch, in: repoPath) {
+            // Solo existe en el remoto: rama local que parte de la remota y la sigue.
+            arguments = ["-C", repoPath, "worktree", "add", "--track", "-b", branch, destination, "\(remote)/\(branch)"]
         } else {
-            exists = false
+            arguments = ["-C", repoPath, "worktree", "add", "-b", branch, destination]
         }
-        let arguments = exists
-            ? ["-C", repoPath, "worktree", "add", destination, branch]
-            : ["-C", repoPath, "worktree", "add", "-b", branch, destination]
         let (result, stderr) = GitInspector.runGitCapturing(arguments, timeout: timeout)
         switch result {
         case .ok: return .success(destination)
         case .timedOut: return .failure(.timedOut)
         case .failed: return .failure(.git(stderr))
         }
+    }
+
+    private static func refExists(_ ref: String, in repoPath: String) -> Bool {
+        if case .ok = GitInspector.runGitCapturing(
+            ["-C", repoPath, "rev-parse", "--verify", "--quiet", ref], timeout: 5
+        ).result {
+            return true
+        }
+        return false
+    }
+
+    /// Remoto cuya rama de seguimiento `refs/remotes/<remoto>/<rama>` hay que usar para una rama
+    /// sin copia local: el único que la tiene o, si son varios, `origin`. `nil` si no la tiene
+    /// ninguno o si hay varios y ninguno es `origin` (no se adivina). Solo mira las refs que ya
+    /// están en el repo: no hace `fetch`.
+    static func remoteHaving(branch: String, in repoPath: String) -> String? {
+        guard case .ok(let output) = GitInspector.runGitCapturing(["-C", repoPath, "remote"], timeout: 5).result else {
+            return nil
+        }
+        let remotes = output.split(separator: "\n").map(String.init)
+            .filter { !$0.isEmpty && refExists("refs/remotes/\($0)/\(branch)", in: repoPath) }
+        if remotes.count == 1 { return remotes[0] }
+        return remotes.contains("origin") ? "origin" : nil
     }
 
     private static func background<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {

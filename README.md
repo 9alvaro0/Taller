@@ -130,8 +130,9 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   `/cost` y los prompts que guardes en Ajustes (uno por línea) a la sesión con foco.
 - **Worktrees**: clic derecho en una sesión › *Nueva sesión en un worktree…* (o menú Sesión, o
   ⌘K) crea `git worktree add` en una carpeta hermana (`ACME2` + `feat/login` →
-  `ACME2-feat-login`), con la rama nueva desde la actual si no existe, y abre una sesión en él
-  con los mismos argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
+  `ACME2-feat-login`), con la rama nueva desde la actual si no existe (si solo está en el
+  remoto, parte de ella y la sigue; no hace `fetch`), y abre una sesión en él con los mismos
+  argumentos de Claude Code. *Cerrar y eliminar worktree…* cierra la sesión y
   hace `git worktree remove` (git se niega si hay cambios sin commitear; la rama se conserva).
 - **Historial de la terminal** (Ajustes): cada terminal guarda 10.000 líneas para subir a leer y
   buscar con ⌘F (1.000, 5.000, 10.000 o 50.000). Se aplica sin reabrir; al reducirlo se pierden
