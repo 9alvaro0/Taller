@@ -27,16 +27,24 @@ struct SettingsView: View {
             }
 
             Section {
-                LabeledContent("Carpeta de proyectos") {
-                    let root = ProjectFolders.root(stored: projectsRoot)
+                let root = ProjectFolders.root(stored: projectsRoot)
+                // Sin LabeledContent: el Form lo apila en vertical cuando la ruta no cabe junto a
+                // la etiqueta, y aun en una línea le limita el ancho al contenido. En un HStack
+                // propio la ruta ocupa todo lo que sobra y es lo único que se recorta.
+                HStack(spacing: 8) {
+                    Text("Carpeta de proyectos")
+                        .fixedSize()
                     Text(ProjectFolders.displayPath(root))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                         .help(root.path)
                     Button("Elegir…") { chooseProjectsRoot(from: root) }
+                        .fixedSize()
                     if !ProjectFolders.isDefaultRoot(root) {
                         Button("Restablecer") { projectsRoot = "" }
+                            .fixedSize()
                             .help("Volver a \(ProjectFolders.displayPath(ProjectFolders.defaultRoot))")
                     }
                 }
