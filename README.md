@@ -103,6 +103,13 @@ actualizaciones y hay que reinstalar con la orden de arriba.
   ruta o rama. Esa búsqueda se hace una vez al empezar a escribir: baja hasta 6 niveles, no
   entra en un repo ni en carpetas ocultas, paquetes, `node_modules`, `Pods`, `build` y
   parecidas, y no sigue symlinks. Todo es de solo lectura.
+- **Proyectos en la barra lateral**: debajo de las sesiones, una sección con la ruta de la
+  carpeta de proyectos (`~/Desarrollo`) que se despliega con un clic y enseña el mismo árbol de
+  ⌘N. Un clic despliega o pliega una carpeta; doble clic sobre un repo abre una sesión nueva ahí,
+  igual que el botón + que sale al pasar el ratón o clic derecho › *Nueva sesión aquí* (también
+  en una carpeta que no es un repo). Un repo con sesión abierta lleva un punto y un clic va a
+  ella. Viene plegada y así no lee nada del disco; cada nivel se lista al abrirlo y se pone al
+  día al volver a abrirlo o al volver a Taller. Solo lectura.
 - **Varias sesiones del mismo proyecto**: ⌘N sobre una carpeta que ya tiene sesión abre otra en la
   misma carpeta; en la barra lateral salen como `ACME2`, `ACME2 · 2`… Al reabrir Taller cada una
   retoma su conversación; una que comparte carpeta y no tiene conversación guardada empieza de cero.
