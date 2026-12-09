@@ -9,14 +9,35 @@ import UserNotifications
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let enabledKey = "notificationsEnabled"
     private static let sessionKey = "sessionID"
+    private static let permissionKey = "permissionID"
+    /// Avisos de permiso: llevan los botones Permitir y Denegar.
+    private static let permissionCategory = "permiso"
+    private static let allowAction = "permitir"
+    private static let denyAction = "denegar"
 
     /// Se llama al pulsar un aviso para seleccionar la sesión.
     var onOpenSession: ((UUID) -> Void)?
+    /// Se llama al pulsar Permitir o Denegar en un aviso de permiso: sesión y petición.
+    var onAnswerPermission: ((PermissionAnswer, UUID, UUID) -> Void)?
 
     override init() {
         super.init()
         // Pronto, para que los clics funcionen también al relanzar la app desde un aviso.
-        UNUserNotificationCenter.current().delegate = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        // Sin `.foreground`: responder no trae la ventana delante.
+        let allow = UNNotificationAction(identifier: Self.allowAction, title: "Permitir", options: [])
+        let deny = UNNotificationAction(identifier: Self.denyAction, title: "Denegar", options: [.destructive])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.permissionCategory, actions: [allow, deny], intentIdentifiers: []),
+        ])
+    }
+
+    /// Quita el aviso de un permiso que ya no está pendiente.
+    func withdrawPermission(_ requestID: UUID) {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [requestID.uuidString])
+        center.removePendingNotificationRequests(withIdentifiers: [requestID.uuidString])
     }
 
     static var isEnabled: Bool {
@@ -36,13 +57,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
         let content = UNMutableNotificationContent()
         content.title = session.displayName
+        var identifier = UUID().uuidString
+        content.userInfo = [Self.sessionKey: session.id.uuidString]
         switch kind {
-        case .waiting(let message): content.body = message
-        case .finished: content.body = "Ha terminado"
+        case .waiting(let message):
+            content.body = message
+            if let permission = session.pendingPermission {
+                // Con el id de la petición: así se retira al contestarla y sus botones no
+                // responden a otra que llegue después.
+                identifier = permission.id.uuidString
+                content.body = "Pide permiso: \(permission.summary)"
+                content.categoryIdentifier = Self.permissionCategory
+                content.userInfo[Self.permissionKey] = permission.id.uuidString
+            }
+        case .finished:
+            content.body = "Ha terminado"
         }
         content.sound = .default
-        content.userInfo = [Self.sessionKey: session.id.uuidString]
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
 
         Task {
             let center = UNUserNotificationCenter.current()
@@ -72,8 +104,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let raw = response.notification.request.content.userInfo["sessionID"] as? String
+        let info = response.notification.request.content.userInfo
+        let raw = info["sessionID"] as? String
         guard let raw, let id = UUID(uuidString: raw) else { return }
+        let answer: PermissionAnswer? = switch response.actionIdentifier {
+        case "permitir": .allow
+        case "denegar": .deny
+        default: nil
+        }
+        if let answer {
+            guard let rawRequest = info["permissionID"] as? String,
+                  let requestID = UUID(uuidString: rawRequest) else { return }
+            await MainActor.run { self.onAnswerPermission?(answer, id, requestID) }
+            return
+        }
         await MainActor.run {
             NSApp.activate()
             self.onOpenSession?(id)

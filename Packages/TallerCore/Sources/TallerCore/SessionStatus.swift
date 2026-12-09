@@ -38,6 +38,10 @@ public enum SessionStatus: Equatable, Sendable {
             if self == .claudeExited { return self }
             return .waiting(message: message)
 
+        case .permissionPrompt(let message):
+            if self == .claudeExited { return self }
+            return .waiting(message: message)
+
         case .stop:
             if self == .claudeExited { return self }
             return .idle(since: now)

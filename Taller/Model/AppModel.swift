@@ -81,6 +81,9 @@ final class AppModel {
             AppDelegate.showMainWindow()
             self?.select(id)
         }
+        notifier.onAnswerPermission = { [weak self] answer, id, requestID in
+            self?.answerPermission(answer, requestID: requestID, in: id)
+        }
 
         startHookServer()
         startLoops()

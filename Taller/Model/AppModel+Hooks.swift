@@ -31,6 +31,15 @@ extension AppModel {
         guard let s = session(envelope.tallerSessionID),
               let event = HookEvent.parse(event: envelope.event, payload: envelope.payload) else { return }
         let id = s.id
+        // Antes de `setStatus`: el aviso del sistema ya sale con los botones del permiso.
+        switch event {
+        case .permissionPrompt(let message):
+            setPendingPermission(s, PendingPermission.from(previous: s.status, message: message))
+        case .notification(_, isIdleReminder: false), .stopFailure:
+            setPendingPermission(s, nil)
+        default:
+            break
+        }
         setStatus(s, s.status.reduce(event, now: Date()))
         if let path = TranscriptUsageReader.transcriptPath(fromHookPayload: envelope.payload),
            s.usageReader?.path != path {
@@ -91,7 +100,10 @@ extension AppModel {
         switch (old, new) {
         case (.waiting, .waiting): break
         case (_, .waiting): s.waitingSince = Date()
-        default: s.waitingSince = nil
+        default:
+            s.waitingSince = nil
+            // Ya no espera: el permiso se contestó (aquí o en la terminal) o se canceló.
+            setPendingPermission(s, nil)
         }
         notifier.notifyIfNeeded(
             session: s, old: old, new: new,

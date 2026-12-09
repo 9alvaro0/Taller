@@ -11,6 +11,9 @@ final class SessionModel: Identifiable {
     var status: SessionStatus = .notStarted
     /// Cuándo pasó a esperar respuesta; `nil` si no está esperando. Lo mantiene `AppModel`.
     var waitingSince: Date?
+    /// El permiso que Claude Code pide ahora, para responderlo desde la barra lateral o el aviso.
+    /// `nil` si no espera un permiso (o espera otra cosa). Lo mantiene `AppModel`.
+    var pendingPermission: PendingPermission?
     var git: GitInfo?
     /// Sube cada vez que termina una comprobación de git (tras cada herramienta, cada `Stop` y
     /// cada 10 s si está a la vista): el panel de cambios se recarga con ella aunque los totales
