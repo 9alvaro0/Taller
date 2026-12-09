@@ -8,7 +8,9 @@ struct CommandPalette: View {
     let actions: AppActions
 
     @State private var query = ""
-    @State private var highlighted: Int? = 0
+    /// Fila resaltada por id (no por índice): si Claude Code termina con ⌘K abierto y aparecen
+    /// `/compact`, `/clear`… por delante, ↵ sigue enviando lo que el usuario había elegido.
+    @State private var highlightedID: String?
     @State private var keyMonitor = PaletteKeyMonitor()
     @FocusState private var fieldFocused: Bool
 
@@ -32,6 +34,18 @@ struct CommandPalette: View {
             case .prompt(let text, _): "prompt-" + text
             }
         }
+
+        /// Las filas que escriben en la conversación: a estas solo se llega eligiéndolas.
+        var sendsToConversation: Bool {
+            if case .prompt = self { true } else { false }
+        }
+    }
+
+    /// Lo que decide qué filas hay: si cambia el texto, resaltado a la primera; si cambian
+    /// solas (acaba un turno, se cierra una sesión), el resaltado sigue a su fila.
+    private struct ListState: Equatable {
+        var query: String
+        var ids: [String]
     }
 
     private static let worktreeTitle = "Nueva sesión en un worktree…"
@@ -78,6 +92,22 @@ struct CommandPalette: View {
 
     private var entries: [Entry] { sessionEntries + actionEntries + promptEntries }
 
+    private var highlightedIndex: Int? {
+        highlightedID.flatMap { id in entries.firstIndex { $0.id == id } }
+    }
+
+    private func listChanged(from old: ListState, to new: ListState) {
+        if old.query != new.query {
+            highlightedID = new.ids.first
+            return
+        }
+        let list = entries
+        highlightedID = PaletteSearch.retainedSelection(
+            current: highlightedID, previous: old.ids, now: new.ids,
+            canFallBack: { id in list.contains { $0.id == id && !$0.sendsToConversation } }
+        )
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Theme.scrim
@@ -91,10 +121,13 @@ struct CommandPalette: View {
         }
         .onAppear {
             fieldFocused = true
+            highlightedID = entries.first?.id
             keyMonitor.start(window: actions.window.mainWindowRef ?? NSApp.keyWindow, handle)
         }
         .onDisappear { keyMonitor.stop() }
-        .onChange(of: query) { _, _ in highlighted = entries.isEmpty ? nil : 0 }
+        .onChange(of: ListState(query: query, ids: entries.map(\.id))) { old, new in
+            listChanged(from: old, to: new)
+        }
     }
 
     private var card: some View {
@@ -136,9 +169,8 @@ struct CommandPalette: View {
                 .scrollIndicators(.never)
                 .frame(maxHeight: 420)
                 .fixedSize(horizontal: false, vertical: true)
-                .onChange(of: highlighted) { _, index in
-                    guard let index, entries.indices.contains(index) else { return }
-                    proxy.scrollTo(entries[index].id)
+                .onChange(of: highlightedID) { _, id in
+                    if let id { proxy.scrollTo(id) }
                 }
             }
         }
@@ -156,23 +188,17 @@ struct CommandPalette: View {
         VStack(alignment: .leading, spacing: 0) {
             if !sessions.isEmpty {
                 sectionTitle("Sesiones abiertas")
-                ForEach(Array(sessions.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, index: index)
-                }
+                ForEach(sessions) { row($0) }
             }
             if !actionsList.isEmpty {
                 sectionTitle("Acciones")
                     .padding(.top, sessions.isEmpty ? 0 : 4)
-                ForEach(Array(actionsList.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, index: sessions.count + index)
-                }
+                ForEach(actionsList) { row($0) }
             }
             if !prompts.isEmpty {
                 sectionTitle("Enviar a \(actions.focused?.displayName ?? "la sesión")")
                     .padding(.top, sessions.isEmpty && actionsList.isEmpty ? 0 : 4)
-                ForEach(Array(prompts.enumerated()), id: \.element.id) { index, entry in
-                    row(entry, index: sessions.count + actionsList.count + index)
-                }
+                ForEach(prompts) { row($0) }
             }
             if sessions.isEmpty && actionsList.isEmpty && prompts.isEmpty {
                 Text("Sin resultados")
@@ -192,21 +218,22 @@ struct CommandPalette: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ entry: Entry, index: Int) -> some View {
-        Button { activate(entry) } label: {
+    private func row(_ entry: Entry) -> some View {
+        let isHighlighted = highlightedID == entry.id
+        return Button { activate(entry) } label: {
             HStack(spacing: 10) {
                 rowContent(entry)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(highlighted == index ? Theme.paletteHighlight : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(isHighlighted ? Theme.paletteHighlight : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .id(entry.id)
-        .onHover { inside in if inside { highlighted = index } }
-        .accessibilityAddTraits(highlighted == index ? .isSelected : [])
+        .onHover { inside in if inside { highlightedID = entry.id } }
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -278,15 +305,16 @@ struct CommandPalette: View {
     // MARK: Teclado
 
     private func handle(_ key: PaletteKeyMonitor.Key) -> Bool {
+        let list = entries
         switch key {
         case .up:
-            highlighted = PaletteSearch.step(from: highlighted, by: -1, count: entries.count)
+            highlightedID = PaletteSearch.step(from: highlightedIndex, by: -1, count: list.count).map { list[$0].id }
         case .down:
-            highlighted = PaletteSearch.step(from: highlighted, by: 1, count: entries.count)
+            highlightedID = PaletteSearch.step(from: highlightedIndex, by: 1, count: list.count).map { list[$0].id }
         case .enter, .commandEnter:
-            let list = entries
-            if let highlighted, list.indices.contains(highlighted) {
-                activate(list[highlighted])
+            // Por id: si la fila resaltada ya no está, ↵ no hace nada en vez de caer en otra.
+            if let entry = list.first(where: { $0.id == highlightedID }) {
+                activate(entry)
             }
         case .escape:
             close()

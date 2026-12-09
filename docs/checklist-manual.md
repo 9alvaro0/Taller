@@ -50,6 +50,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 
 - [ ] ⌘K con Claude Code abierto ofrece `/compact`, `/clear`, `/cost` y los prompts de Ajustes; elegir uno lo envía.
 - [ ] Con Claude Code cerrado no se ofrecen.
+- [ ] Con Claude trabajando, abrir ⌘K y bajar hasta un prompt propio; al acabar el turno aparecen `/compact`, `/clear`, `/cost` por delante, el resaltado sigue en el mismo prompt y ↵ envía ese.
 
 ## Worktrees
 
