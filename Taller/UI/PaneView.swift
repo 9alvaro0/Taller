@@ -65,14 +65,16 @@ struct PaneArea: View {
                     }
 
                     if window.findOpen, let pane = panes(layout).first(where: \.isFocused),
-                       let terminal = pane.session.terminal {
-                        FindBar(terminal: terminal, window: window, onClose: actions.closeFind)
-                            // Otra sesión u otro panel: barra nueva, que busca en su terminal.
+                       let target = findTarget(pane) {
+                        FindBar(terminal: target.terminal, window: window, onClose: actions.closeFind)
+                            // Otra sesión u otro panel: barra nueva. Al pasar el teclado de una
+                            // terminal a la otra del mismo panel es la misma barra, que cambia de
+                            // terminal (y de sitio) sin quitarle el teclado a la que se ha pulsado.
                             .id(pane.session.id)
                             .padding(.top, 8)
                             .padding(.trailing, 12)
-                            .frame(width: pane.content.width, height: pane.content.height, alignment: .topTrailing)
-                            .position(x: pane.content.midX, y: pane.content.midY)
+                            .frame(width: target.area.width, height: target.area.height, alignment: .topTrailing)
+                            .position(x: target.area.midX, y: target.area.midY)
                             .zIndex(4)
                     }
                 }
@@ -148,6 +150,20 @@ struct PaneArea: View {
             width: max(0, content.width - i.leading - i.trailing),
             height: max(0, content.height - i.top - bottom)
         )
+    }
+
+    /// Terminal en la que busca ⌘F y zona sobre la que se dibuja la barra: la shell auxiliar si
+    /// está a la vista y tiene el teclado (bajo su cabecera); si no, Claude Code.
+    private func findTarget(_ pane: Pane) -> (terminal: TerminalSession, area: CGRect)? {
+        let session = pane.session
+        let areas = Self.areas(pane.content, session)
+        if session.auxFocused, let aux = session.auxTerminal, let area = areas.aux {
+            let below = CGRect(x: area.minX, y: area.minY + Self.auxHeaderHeight,
+                               width: area.width, height: max(0, area.height - Self.auxHeaderHeight))
+            return (aux, below)
+        }
+        guard let terminal = session.terminal else { return nil }
+        return (terminal, areas.main)
     }
 
     // MARK: Terminales
