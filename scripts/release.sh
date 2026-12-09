@@ -130,7 +130,8 @@ fi
 
 # --- 2. Versión -----------------------------------------------------------------------------
 
-restore_project() { git checkout --quiet -- project.yml; }
+# Desde HEAD y no desde el índice: si falla el commit, project.yml ya está en el índice.
+restore_project() { git checkout --quiet HEAD -- project.yml; }
 if ! $resume; then
     build=$((build + 1))
     trap restore_project EXIT
@@ -218,10 +219,13 @@ if ! $resume; then
     git commit --quiet -m "release: $version"
     trap - EXIT
 fi
-git push --quiet origin main
+git push --quiet origin main \
+    || fail "No se ha podido subir main. La versión ya está commiteada:" \
+            "cuando esté resuelto, scripts/release.sh $version --reanudar"
 
-# El tag lo crea GitHub al publicar: si esto falla no queda tag y vale con --reanudar.
-if ! gh release create "$tag" --repo "$repo" --target main --title "Taller $version" \
+# El tag lo crea GitHub al publicar, sobre el commit que se ha compilado: si esto falla no queda
+# tag y vale con --reanudar.
+if ! gh release create "$tag" --repo "$repo" --target "$(git rev-parse HEAD)" --title "Taller $version" \
         --notes-file "$notes_md" "$dist/Taller.zip" "$dist/appcast.xml"; then
     fail "No se ha podido crear la release. La versión ya está subida a main:" \
          "cuando esté resuelto, scripts/release.sh $version --reanudar"

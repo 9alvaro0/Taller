@@ -24,8 +24,11 @@ final class UpdaterModel {
     }
 
     init() {
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
         automaticallyChecks = controller.updater.automaticallyChecksForUpdates
+        // Una compilación sin clave de firma no puede actualizarse: el menú queda deshabilitado.
+        guard UpdateKey.isUsable(Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String) else { return }
+        controller.startUpdater()
         // Sparkle cambia esta propiedad siempre en el hilo principal.
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] _, change in
             guard let value = change.newValue else { return }
