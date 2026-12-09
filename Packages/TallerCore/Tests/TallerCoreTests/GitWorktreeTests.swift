@@ -82,6 +82,106 @@ struct GitWorktreeTests {
         #expect(!FileManager.default.fileExists(atPath: path))
     }
 
+    private func gitOutput(_ args: [String], in dir: URL) throws -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", dir.path] + args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        try p.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Un "remoto" bare con `main` y la rama `remoteBranch` (un commit por delante de `main`), y
+    /// un clon que tiene esa rama solo como `refs/remotes/<remote>/<remoteBranch>`.
+    private func makeClone(in base: URL, remote: String = "origin", remoteBranch: String) throws -> URL {
+        let seed = base.appendingPathComponent("seed")
+        let bare = base.appendingPathComponent("\(remote).git")
+        let clone = base.appendingPathComponent("clone")
+        try FileManager.default.createDirectory(at: seed, withIntermediateDirectories: true)
+        try git(["init"], in: seed)
+        try git(["commit", "--allow-empty", "-m", "i"], in: seed)
+        try git(["checkout", "-b", remoteBranch], in: seed)
+        try git(["commit", "--allow-empty", "-m", "remoto"], in: seed)
+        try git(["checkout", "main"], in: seed)
+        try git(["clone", "--bare", seed.path, bare.path], in: base)
+        try git(["clone", "--origin", remote, "--branch", "main", bare.path, clone.path], in: base)
+        return clone
+    }
+
+    @Test("Rama solo en el remoto: el worktree parte de ella y la sigue")
+    func remoteOnlyBranch() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let clone = try makeClone(in: base, remoteBranch: "feat/colega")
+        #expect(try gitOutput(["rev-parse", "--verify", "--quiet", "refs/heads/feat/colega"], in: clone).isEmpty)
+        let remoteCommit = try gitOutput(["rev-parse", "refs/remotes/origin/feat/colega"], in: clone)
+        #expect(remoteCommit != (try gitOutput(["rev-parse", "HEAD"], in: clone)))
+
+        let path = try await GitWorktree.create(repoPath: clone.path, branch: "feat/colega").get()
+        let worktree = URL(fileURLWithPath: path)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "HEAD"], in: worktree) == "feat/colega")
+        #expect(try gitOutput(["rev-parse", "HEAD"], in: worktree) == remoteCommit)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "feat/colega@{upstream}"], in: worktree) == "origin/feat/colega")
+    }
+
+    @Test("Rama en varios remotos: gana origin; sin origin, rama nueva desde HEAD")
+    func severalRemotes() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let clone = try makeClone(in: base, remoteBranch: "feat/colega")
+        let head = try gitOutput(["rev-parse", "HEAD"], in: clone)
+        let originCommit = try gitOutput(["rev-parse", "refs/remotes/origin/feat/colega"], in: clone)
+        // Otros dos remotos con la misma rama, apuntando a otro commit (el de `main`).
+        for remote in ["fork", "otro"] {
+            try git(["update-ref", "refs/remotes/\(remote)/feat/colega", head], in: clone)
+            try git(["update-ref", "refs/remotes/\(remote)/feat/compartida", head], in: clone)
+            try git(["config", "remote.\(remote).url", base.appendingPathComponent("origin.git").path], in: clone)
+            try git(["config", "remote.\(remote).fetch", "+refs/heads/*:refs/remotes/\(remote)/*"], in: clone)
+        }
+
+        let preferred = try await GitWorktree.create(repoPath: clone.path, branch: "feat/colega").get()
+        let preferredURL = URL(fileURLWithPath: preferred)
+        #expect(try gitOutput(["rev-parse", "HEAD"], in: preferredURL) == originCommit)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "feat/colega@{upstream}"], in: preferredURL) == "origin/feat/colega")
+
+        // En dos remotos y ninguno es origin: no se adivina, rama nueva desde HEAD y sin upstream.
+        let ambiguous = try await GitWorktree.create(repoPath: clone.path, branch: "feat/compartida").get()
+        let ambiguousURL = URL(fileURLWithPath: ambiguous)
+        #expect(try gitOutput(["rev-parse", "HEAD"], in: ambiguousURL) == head)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "feat/compartida@{upstream}"], in: ambiguousURL).isEmpty)
+    }
+
+    @Test("Rama local o inexistente: como siempre, aunque haya remoto")
+    func localOrNewBranch() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let clone = try makeClone(in: base, remoteBranch: "feat/colega")
+        let head = try gitOutput(["rev-parse", "HEAD"], in: clone)
+        let remoteCommit = try gitOutput(["rev-parse", "refs/remotes/origin/feat/colega"], in: clone)
+
+        // Local con el mismo nombre que la remota pero en otro commit: se usa la local tal cual.
+        try git(["branch", "--no-track", "feat/colega", head], in: clone)
+        let local = try await GitWorktree.create(repoPath: clone.path, branch: "feat/colega").get()
+        let localURL = URL(fileURLWithPath: local)
+        #expect(try gitOutput(["rev-parse", "HEAD"], in: localURL) == head)
+        #expect(head != remoteCommit)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "feat/colega@{upstream}"], in: localURL).isEmpty)
+
+        // Ni local ni remota: rama nueva desde HEAD, sin upstream.
+        let new = try await GitWorktree.create(repoPath: clone.path, branch: "feat/nueva").get()
+        let newURL = URL(fileURLWithPath: new)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "HEAD"], in: newURL) == "feat/nueva")
+        #expect(try gitOutput(["rev-parse", "HEAD"], in: newURL) == head)
+        #expect(try gitOutput(["rev-parse", "--abbrev-ref", "feat/nueva@{upstream}"], in: newURL).isEmpty)
+    }
+
     @Test("Con solo ficheros sin seguimiento git se niega y el aviso previo lo detecta")
     func untrackedBlocksRemoval() async throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

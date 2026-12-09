@@ -58,6 +58,7 @@ Copia la lista, marca lo que pase y anota lo que falle en el commit o en la memo
 ## Worktrees
 
 - [ ] Clic derecho › *Nueva sesión en un worktree…* con `feat/x`: crea `Repo-feat-x` y abre una sesión con los mismos argumentos.
+- [ ] *Nueva sesión en un worktree…* con una rama que solo está en el remoto (`origin/feat/y`, sin rama local): el worktree tiene sus commits y la rama sigue a `origin/feat/y`.
 - [ ] *Cerrar y eliminar worktree…* con cambios sin commitear: se niega y la sesión sigue abierta.
 - [ ] Con solo ficheros nuevos sin `git add`: se niega igual, dice cuántos hay y la sesión sigue abierta.
 - [ ] Sin cambios: cierra la sesión, quita la carpeta y la rama se conserva.
