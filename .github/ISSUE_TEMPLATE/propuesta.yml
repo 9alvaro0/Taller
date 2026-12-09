@@ -1,0 +1,22 @@
+name: Propuesta
+description: Una función nueva o una mejora
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué echas en falta
+      description: El problema o la situación, antes que la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Cómo te lo imaginas
+      description: Qué vería y haría quien usa la app.
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: ¿Lo harías tú?
+      options:
+        - label: Puedo mandar una PR con esto

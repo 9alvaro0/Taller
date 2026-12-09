@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Solo las actions del CI. SwiftTerm y Sparkle se suben a mano en project.yml.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
